@@ -1,17 +1,11 @@
 name: CI rust
 
-# Pull requests and pushes to main, when the Tauri/Rust side changes
-# (e.g. Dependabot Cargo.lock bumps, capabilities, tauri.conf.json).
+# Every pull request and push to main, so the required Rust check always
+# reports — a path filter would leave docs-only PRs waiting forever.
 on:
   pull_request:
-    paths:
-      - 'src-tauri/**'
-      - '.github/workflows/ci-rust.yml'
   push:
     branches: [main]
-    paths:
-      - 'src-tauri/**'
-      - '.github/workflows/ci-rust.yml'
   workflow_dispatch:
 
 permissions:
