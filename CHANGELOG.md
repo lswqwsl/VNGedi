@@ -20,6 +20,8 @@
 - 仓库地址、官网地址与更新清单地址改为本项目的实际地址；移除原站点遗留的 Google 站点验证标记。
 - 清理未使用的依赖（`react-hotkeys-hook`、`react-icons`、`@types/react-window`）。
 - 清理界面与样式里残留的外文注释，修正图标的无障碍名称拼写。
+- 类型检查的 `target` / `lib` 提升到 ES2022，与代码实际使用的 `Array.prototype.at` 等特性一致，
+  也给 `@types/node` 升级扫清障碍。
 
 ### 修复
 

@@ -8,7 +8,9 @@ import { corpusSaves } from './corpusFiles';
 function corpus(files: { path: string; size?: number }[]): string {
   const root = mkdtempSync(join(tmpdir(), 'vngedi-corpus-'));
   for (const { path, size } of files) {
-    const at = join(root, path);
+    // Build the tree with the host separator, whatever the platform: the
+    // fixtures below are written as Windows paths so they read naturally.
+    const at = join(root, ...path.split(/[\\/]/));
     mkdirSync(dirname(at), { recursive: true });
     writeFileSync(at, 'x'.repeat(size ?? 1));
   }
