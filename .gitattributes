@@ -1,0 +1,10 @@
+# Normalize line endings: whatever the contributor's platform, the repository
+# stores text as LF. Mark binary assets explicitly.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.jpg binary
+*.gif binary
+*.zip binary
+*.exe binary

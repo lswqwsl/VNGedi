@@ -1,0 +1,36 @@
+VNGedi
+Copyright 2025 VNGedi contributors
+
+────────────────────────────────────────────────────────────────────────
+代码来源 / Code origin
+────────────────────────────────────────────────────────────────────────
+
+本产品的代码基础来自：
+
+  RPG Save Editor
+  Copyright (c) truongthang2211
+  https://github.com/truongthang2211/RPGSaveEditor
+  以 Apache License, Version 2.0 授权（全文见 LICENSE）
+
+依据 Apache License 2.0 第 4(b) 条，特此声明：本项目**已修改**上述来源的文件。
+修改内容包括但不限于：界面与提示信息中文化、产品更名与重新打包、应用图标替换、
+应用标识符与构建配置调整、自动更新与签名密钥移除、存档格式注册表调整。
+
+依据第 4(c) 条，上述版权与归属声明原样保留于本文件。许可证第 6 条不授予商标权，
+因此原项目的名称与图标不用于本产品。
+
+────────────────────────────────────────────────────────────────────────
+第三方组件 / Third-party components
+────────────────────────────────────────────────────────────────────────
+
+  WolfSave — Copyright (c) 2024 Sinflower — MIT — src/formats/wolf/LICENSE-WolfSave.txt
+  liblcf   — Copyright (c) 2014-2025 liblcf authors — MIT — src/formats/rm2k/LICENSE-liblcf.txt
+
+────────────────────────────────────────────────────────────────────────
+
+This product includes software developed by truongthang2211
+(https://github.com/truongthang2211/RPGSaveEditor), licensed under the
+Apache License, Version 2.0. Files from that source have been modified as
+described above, per section 4(b) of that license. Section 4(c) notices are
+retained in this file. No trademark rights are granted (section 6), so the
+original project's name and icon are not used by this product.

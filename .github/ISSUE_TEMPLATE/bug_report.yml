@@ -1,0 +1,64 @@
+name: 🐛 问题反馈
+description: 打开、修改或保存存档时遇到问题
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请先确认你用的是最新版，并在 [使用说明](https://github.com/lswqwsl/VNGedi/blob/main/docs/USAGE.md) 里查过对应引擎的注意事项。
+        **请不要上传付费/商业游戏的完整存档**，需要样例时请先说明。
+  - type: input
+    id: version
+    attributes:
+      label: VNGedi 版本
+      placeholder: 例如 0.9.2（关于页可以看到）
+    validations:
+      required: true
+  - type: input
+    id: engine
+    attributes:
+      label: 游戏引擎与存档文件
+      placeholder: 例如 Ren'Py 8.3 的 1-1-LT1.save
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 问题出在哪一步
+      options:
+        - 打开存档
+        - 修改数值
+        - 保存
+        - 游戏内读档后不生效
+        - 界面 / 交互
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 一步一步写清楚，包括文件从哪来、点了什么。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为与实际行为
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: 系统与补充信息
+      description: Windows 版本、是否安装版/便携版、截图、报错文字。
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 我已搜索过已有 Issue
+          required: true
+        - label: 我确认没有在 Issue 中附上受版权保护的完整存档或个人信息
+          required: true

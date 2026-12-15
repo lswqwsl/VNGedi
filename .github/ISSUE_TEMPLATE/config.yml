@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📖 使用说明（存档位置、各引擎注意事项）
+    url: https://github.com/lswqwsl/VNGedi/blob/main/docs/USAGE.md
+    about: 打开存档、保存、读档不生效、备份还原等问题先看这里。
+  - name: 🚀 下载最新版本
+    url: https://github.com/lswqwsl/VNGedi/releases/latest
+    about: 安装版与免安装版都在这里。
+  - name: 🔐 安全问题
+    url: https://github.com/lswqwsl/VNGedi/security/advisories/new
+    about: 请通过私有漏洞报告提交，不要公开发 Issue。
+  - name: 🧩 接入新的游戏引擎
+    url: https://github.com/lswqwsl/VNGedi/blob/main/docs/vng-format.md
+    about: 新增存档格式的步骤、模板与验收标准。

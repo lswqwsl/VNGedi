@@ -1,0 +1,242 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows-latest]
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check and test
+        run: |
+          npx tsc --noEmit
+          npx vitest run
+
+      - name: Generate release notes
+        id: release_notes
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const tag = context.ref.replace('refs/tags/', '');
+            const { owner, repo } = context.repo;
+
+            // Get all tags sorted by date
+            const tags = await github.rest.repos.listTags({ owner, repo, per_page: 100 });
+
+            // Find previous tag (the one before current)
+            const currentIndex = tags.data.findIndex(t => t.name === tag);
+            const previousTag = currentIndex < tags.data.length - 1 ? tags.data[currentIndex + 1].name : null;
+            const changelog = previousTag
+              ? `\n\n**Full Changelog**: https://github.com/${owner}/${repo}/compare/${previousTag}...${tag}`
+              : '';
+
+            // 1) Annotated tag message wins: git tag -a vX.Y.Z --cleanup=whitespace -F notes.md
+            const { data: ref } = await github.rest.git.getRef({ owner, repo, ref: `tags/${tag}` });
+            if (ref.object.type === 'tag') {
+              const { data: tagObj } = await github.rest.git.getTag({ owner, repo, tag_sha: ref.object.sha });
+              const message = tagObj.message.split('-----BEGIN PGP SIGNATURE-----')[0].trim();
+              if (message && message !== tag) {
+                const releaseNotes = message + changelog;
+                core.setOutput('notes', releaseNotes);
+                return releaseNotes;
+              }
+            }
+
+            // 2) Fallback: commit list without bot/dependency/merge noise
+            let releaseNotes = '';
+
+            if (previousTag) {
+              const comparison = await github.rest.repos.compareCommits({ owner, repo, base: previousTag, head: tag });
+
+              const isBot = c => /\[bot\]$/.test(c.author?.login || '') || /\[bot\]$/.test(c.commit.author.name);
+              const isNoise = msg => /^(Bump |Merge |Revert "Bump |update latest\.json)/i.test(msg);
+
+              const lines = [];
+              let dependencyUpdates = 0;
+              for (const commit of comparison.data.commits) {
+                const message = commit.commit.message.split('\n')[0]; // First line only
+                if (isBot(commit) || isNoise(message)) {
+                  if (/^Bump /i.test(message)) dependencyUpdates++;
+                  continue;
+                }
+                const author = commit.commit.author.name;
+                lines.push(`- ${message} (@${commit.author?.login || author})`);
+              }
+              if (dependencyUpdates > 0) {
+                lines.push(`- Updated dependencies (${dependencyUpdates} updates)`);
+              }
+
+              releaseNotes = '## What\'s Changed\n\n' + (lines.length ? lines.join('\n') : '- Maintenance release') + changelog;
+            } else {
+              releaseNotes = 'Initial release\n\nSee the assets below to download and install.';
+            }
+
+            core.setOutput('notes', releaseNotes);
+            return releaseNotes;
+
+      - name: Build and create release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'VNGedi ${{ github.ref_name }}'
+          releaseBody: ${{ steps.release_notes.outputs.notes }}
+          releaseDraft: false
+          prerelease: false
+
+      - name: Build portable ZIP
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}" -replace '^v', ''
+          $dir = "portable/VNGedi-$version-portable"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $exe = 'src-tauri/target/release/vngedi.exe'
+          if (-not (Test-Path $exe)) { $exe = 'src-tauri/target/release/VNGedi.exe' }
+          Copy-Item $exe "$dir/VNGedi.exe"
+          if (Test-Path 'src-tauri/target/release/WebView2Loader.dll') {
+            Copy-Item 'src-tauri/target/release/WebView2Loader.dll' "$dir/WebView2Loader.dll"
+          }
+          Copy-Item 'LICENSE', 'NOTICE', 'README.md' $dir
+          Copy-Item 'docs/USAGE.md' "$dir/使用说明.md"
+          Set-Content -Path "$dir/使用说明.txt" -Encoding UTF8 -Value @"
+          VNGedi $version —— 视觉小说（VNG）存档编辑器（免安装版）
+
+          打开 VNGedi.exe 即可使用，不需要安装、不写注册表。
+          详细说明见 README.md 与 使用说明.md。
+          系统要求：Windows 10 / 11（64 位），WebView2 运行时（Win11 自带，Win10 缺失时需安装）。
+          许可：Apache License 2.0，全文见 LICENSE；代码来源见 NOTICE。
+          "@
+          Compress-Archive -Path $dir -DestinationPath "VNGedi-$version-portable.zip"
+
+      - name: Upload portable ZIP
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = "${{ github.ref_name }}" -replace '^v', ''
+          gh release upload "${{ github.ref_name }}" "VNGedi-$version-portable.zip" --clobber
+
+  update-latest-json:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Get release info
+        id: release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const tag = context.ref.replace('refs/tags/', '');
+            const version = tag.replace('v', '');
+
+            // Get release by tag
+            const release = await github.rest.repos.getReleaseByTag({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag: tag
+            });
+
+            // Find the setup.exe asset
+            const setupAsset = release.data.assets.find(asset =>
+              asset.name.includes('setup.exe')
+            );
+
+            // Find the signature file
+            const sigAsset = release.data.assets.find(asset =>
+              asset.name.includes('setup.exe.sig')
+            );
+
+            if (!setupAsset) {
+              core.setFailed('Setup executable not found in release assets');
+              return;
+            }
+
+            // Download signature
+            let signature = '';
+            if (sigAsset) {
+              const sigResponse = await github.request('GET ' + sigAsset.url, {
+                headers: {
+                  accept: 'application/octet-stream'
+                }
+              });
+              signature = Buffer.from(sigResponse.data).toString('utf-8').trim();
+            }
+
+            core.setOutput('version', version);
+            core.setOutput('tag', tag);
+            core.setOutput('notes', release.data.body || '');
+            core.setOutput('pub_date', release.data.published_at);
+            core.setOutput('url', setupAsset.browser_download_url);
+            core.setOutput('signature', signature);
+
+      - name: Update latest.json
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          NOTES: ${{ steps.release.outputs.notes }}
+          PUB_DATE: ${{ steps.release.outputs.pub_date }}
+          SIGNATURE: ${{ steps.release.outputs.signature }}
+          URL: ${{ steps.release.outputs.url }}
+        run: |
+          jq -n \
+            --arg version "$VERSION" \
+            --arg notes "$NOTES" \
+            --arg pub_date "$PUB_DATE" \
+            --arg signature "$SIGNATURE" \
+            --arg url "$URL" \
+            '{
+              version: $version,
+              notes: $notes,
+              pub_date: $pub_date,
+              platforms: {
+                "windows-x86_64": {
+                  signature: $signature,
+                  url: $url
+                }
+              }
+            }' > docs/latest.json
+          # The website and the release page read these manifests; the in-app
+          # updater stays off until a signing key is configured.
+          cp docs/latest.json latest.json
+
+      - name: Commit and push latest.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/latest.json latest.json
+          git commit -m "update latest.json for ${{ steps.release.outputs.tag }}"
+          git push origin main

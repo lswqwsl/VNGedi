@@ -1,0 +1,29 @@
+name: ✨ 功能建议
+description: 希望支持新的引擎、新的操作方式或界面改进
+title: "[Feature] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提建议！如果你希望支持某个新引擎，最好先看看 [接入指南](https://github.com/lswqwsl/VNGedi/blob/main/docs/vng-format.md)：
+        最有帮助的是提供**同一进度、只改了一件事的两份存档**（例如进游戏、记住金钱、买东西再存一次）。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题
+      description: 你现在遇到的不便是？例如「某引擎的存档打不开」「想一次改掉所有这些变量」。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你希望的用法
+      description: 描述你理想中的操作流程或界面。
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: 样例 / 补充信息
+      description: 引擎与存档文件名、文件结构说明、截图等。**不要附上受版权保护的完整存档。**

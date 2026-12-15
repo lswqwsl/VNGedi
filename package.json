@@ -1,0 +1,67 @@
+{
+  "name": "vngedi",
+  "private": true,
+  "version": "0.9.2",
+  "description": "VNGedi —— 面向视觉小说（VNG）的离线存档编辑器：修改金钱、好感度、剧情旗标、开关与变量。",
+  "license": "Apache-2.0",
+  "author": "VNGedi contributors",
+  "homepage": "https://lswqwsl.github.io/VNGedi/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lswqwsl/VNGedi.git"
+  },
+  "bugs": {
+    "url": "https://github.com/lswqwsl/VNGedi/issues"
+  },
+  "keywords": [
+    "visual-novel",
+    "save-editor",
+    "renpy",
+    "naninovel",
+    "sugarcube",
+    "twine",
+    "rpg-maker",
+    "tauri",
+    "game-saves"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20.19"
+  },
+  "dependencies": {
+    "@fortawesome/free-solid-svg-icons": "^6.7.2",
+    "@fortawesome/react-fontawesome": "^0.2.6",
+    "@tauri-apps/api": "^2.12.1",
+    "@tauri-apps/plugin-dialog": "^2.8.1",
+    "@tauri-apps/plugin-fs": "^2.6.0",
+    "@tauri-apps/plugin-opener": "^2.7.0",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
+    "aes-js": "^3.1.2",
+    "lz-string": "^1.5.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-hotkeys": "^2.0.0",
+    "react-toastify": "^10.0.6",
+    "styled-components": "^6.5.3"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.1",
+    "@types/aes-js": "^3.1.4",
+    "@types/node": "^22.18.12",
+    "@types/react": "^18.3.26",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^6.1.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.5",
+    "vitest": "^5.0.3"
+  }
+}

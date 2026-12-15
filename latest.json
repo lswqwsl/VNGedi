@@ -1,0 +1,11 @@
+{
+  "version": "0.9.2",
+  "notes": "开源发布版本。安装包与便携版一起发布；清理了未使用的依赖与残留外文注释，修正了官网、仓库与更新清单里的链接。",
+  "pub_date": "2026-12-16T00:00:00Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "",
+      "url": "https://github.com/lswqwsl/VNGedi/releases/download/v0.9.2/VNGedi_0.9.2_x64-setup.exe"
+    }
+  }
+}

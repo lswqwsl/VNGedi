@@ -1,0 +1,48 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "主窗口权限：读写用户选择的存档与游戏数据，并屏蔽敏感目录",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "updater:default",
+    "dialog:allow-open",
+    "dialog:default",
+    "opener:default",
+    "fs:default",
+    "fs:allow-app-write",
+    "fs:allow-app-read",
+    "fs:allow-read-dir",
+    "fs:allow-read-file",
+    {
+      "identifier": "fs:scope",
+      "allow": [
+        { "path": "**" }
+
+      ],
+      "deny": [                          
+        { "path": "$HOME/.config/**" },  
+        { "path": "$APPDATA/EBWebView/**" }, 
+        { "path": "$HOME/.ssh/**" }      
+      ]
+    },
+    {
+      "identifier": "fs:allow-read-text-file",  
+      "allow": [
+        { "path": "*.json" }
+      ]
+    },
+    {
+      "identifier": "fs:allow-exists",
+      "allow": [
+        { "path": "**" }
+      ]
+    },
+    {
+      "identifier": "fs:allow-stat",
+      "allow": [
+        { "path": "**" }
+      ]
+    }
+  ]
+}
