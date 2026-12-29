@@ -126,8 +126,8 @@ npx vitest run src/formats/renpy/corpus.test.ts
    git push origin v0.10.1
    ```
 
-4. `Release` 工作流会自动：跑类型检查、Vitest 与 `cargo test --locked` → 构建 NSIS 安装包 → 生成免安装 zip → 创建 GitHub Release。
-5. 注意：`main` 分支若开启了必过状态检查保护，`update-latest-json` 任务里的 `github-actions[bot]` 直推 `main` 会被拒绝；此时需手动同步并推送 `latest.json` 与 `docs/latest.json`（详情见 [docs/HANDOVER.md](docs/HANDOVER.md)）。
+4. `Release` 工作流会自动：跑类型检查、Vitest 与 `cargo test --locked` → 构建 NSIS 安装包 → 生成免安装 zip → 创建 GitHub Release → 自动创建分支 `chore/latest-json-vX.Y.Z` 并向 `main` 开 PR 更新 `latest.json` 与 `docs/latest.json`。
+5. 合并该 PR 即可同步更新清单（需确保仓库 `Settings → Actions → General → Workflow permissions` 已勾选 *Allow GitHub Actions to create and approve pull requests*；详情见 [docs/HANDOVER.md](docs/HANDOVER.md)）。
 6. 检查 Release 页、资产校验与官网版本号。
 
 ### 启用自动更新（当前默认关闭）

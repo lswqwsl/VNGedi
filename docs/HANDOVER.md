@@ -118,14 +118,16 @@
   2. `update-latest-json`：生成更新清单并尝试推送 `latest.json` 与 `docs/latest.json` 到 `main`。
 - PR #1 已将所有 Actions 升至 Node.js 24 兼容版本（`checkout@v7`、`setup-node@v7`、`github-script@v9`、`tauri-action@v1`）。
 
-### 4.2 已知坑点：`main` 分支保护拦截机器人推送
+### 4.2 `update-latest-json` 自动开 PR 流程
 
-当前 GitHub 仓库 `main` 分支开启了「2 个必过状态检查」保护：
-- `release (windows-latest)` 打包发布 Release 资产**完全正常**；
-- `update-latest-json` 任务中 `github-actions[bot]` 执行 `git push origin main` 会因 `GH006: Protected branch update failed` 失败。
-- **处理方式（二选一）**：
-  1. 维护者发版后本地手动更新 `latest.json` 和 `docs/latest.json` 并推送 `main`（当前做法）；
-  2. 或将 `update-latest-json` 改为自动开 PR / 单独部署到 `gh-pages` 分支。
+由于 `main` 分支开启了「2 个必过状态检查」保护，机器人无法直推 `main`。
+`release.yml` 中的 `update-latest-json` 已改为：
+1. 若 `latest.json` 与 `docs/latest.json` 无变化，直接跳过（退出码 0）；
+2. 否则创建/强推分支 `chore/latest-json-<tag>`，并自动向 `main` 创建 PR（若该分支已有打开的 PR，仅更新分支）。
+
+**前提设置**：需在 GitHub 仓库 `Settings → Actions → General → Workflow permissions` 中勾选
+**"Allow GitHub Actions to create and approve pull requests"**。
+（由 `GITHUB_TOKEN` 创建的 PR 默认不会自动触发 `pull_request` CI，如需触发可关闭后重开 PR 或由管理员直接合并。）
 
 ### 4.3 应用内自动更新
 

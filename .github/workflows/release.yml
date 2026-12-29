@@ -153,6 +153,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -236,10 +237,35 @@ jobs:
           # updater stays off until a signing key is configured.
           cp docs/latest.json latest.json
 
-      - name: Commit and push latest.json
+      - name: Commit and open PR for latest.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+          REPO: ${{ github.repository }}
         run: |
+          BRANCH="chore/latest-json-${TAG}"
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/latest.json latest.json
-          git commit -m "update latest.json for ${{ steps.release.outputs.tag }}"
-          git push origin main
+          if git diff --cached --quiet; then
+            echo "latest.json is already up to date for ${TAG}."
+            exit 0
+          fi
+          git checkout -B "$BRANCH"
+          git commit -m "chore: update latest.json for ${TAG}"
+          git push --force origin "$BRANCH"
+
+          EXISTING_PR=$(gh pr list --repo "$REPO" --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING_PR" ]; then
+            echo "Updated existing PR #${EXISTING_PR} for ${TAG}."
+            exit 0
+          fi
+
+          PR_BODY="自动更新 \`latest.json\` 与 \`docs/latest.json\` 至 **VNGedi ${TAG}**（版本 \`${VERSION}\`）。"$'\n\n'"> 说明：由 \`GITHUB_TOKEN\` 创建的 PR 默认不会自动触发受保护分支的 CI 检查；若需触发检查，可手动关闭后重新打开 PR，或直接以管理员权限合并。"
+          gh pr create \
+            --repo "$REPO" \
+            --base main \
+            --head "$BRANCH" \
+            --title "chore: update latest.json for ${TAG}" \
+            --body "$PR_BODY"
