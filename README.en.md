@@ -4,7 +4,7 @@
 
 # VNGedi
 
-**A free, open-source save editor for visual novels** — top up your money, raise affection, unlock story flags,
+**A free, open-source save editor for visual novels & indie games** — top up your money, raise affection, unlock story flags,
 save the file, and get back to the story.
 
 [![Release](https://img.shields.io/github/v/release/lswqwsl/VNGedi?style=flat-square)](https://github.com/lswqwsl/VNGedi/releases/latest)
@@ -19,9 +19,11 @@ save the file, and get back to the story.
 
 ---
 
-VNGedi is a desktop save editor for visual novels. It opens Ren'Py, Naninovel, Unity (Easy Save / plain JSON)
-and Twine/SugarCube saves, shows you the values by name, and writes your edits back without disturbing
-anything you did not touch. It runs **entirely offline** — no uploads, no telemetry, no network calls.
+VNGedi is a desktop save editor focused on visual novels (plus popular indie and RPG engines). It opens Ren'Py,
+TyranoScript, KiriKiri Z / KAG, Naninovel, Unity (Easy Save / single-byte XOR / plain JSON), Twine/SugarCube
+(including pasted save codes), GameMaker / Godot (`INI` / `ConfigFile`), and Unreal Engine 4/5 (`GVAS`) saves,
+and writes your edits back without disturbing anything you did not touch. It runs **entirely offline** — no uploads,
+no telemetry, no background network calls.
 
 > The application interface is currently in Simplified Chinese. The editor itself is engine-agnostic, so
 > save files of any language work the same way.
@@ -32,20 +34,15 @@ anything you did not touch. It runs **entirely offline** — no uploads, no tele
 
 - 🎯 **Key values at a glance** — the first page picks the values players actually want to change: money,
   affection per character, corruption/obedience, stats, day/chapter progress, arranged by *who + what*.
-- ⭐ **Pin any variable** — found the value the editor did not recognize? Click **☆** in the Variables page and it
-  stays on the Key-values page for every save of that game.
-- 🧩 **Slot values** — a value stored as a list (`mc.stats.charisma = [3, 0]`) is shown as one row with one input
-  per slot, labelled `[0]` `[1]`.
-- 🖼 **Unlock galleries, CGs and achievements** — Ren'Py's `persistent` file can be opened directly. Search
-  `unlocked`, select all, batch-set to `1`, save.
-- 🔁 **Detects external changes** — if the game rewrote the save while you were playing, VNGedi notices on window
-  focus and every 5 seconds; it auto-refreshes only when you have no unsaved edits, otherwise it asks.
-- 🔍 **Search anything** — exact text, regex, numeric comparisons (`>1000`, `100..200`) and path patterns
-  (`party.@gold`, `actors.**.@hp`). Compare two saves and search for values that *changed*.
-- 🛡 **Hard to break a save** — automatic `.bak` and `.original.bak` backups, byte-for-byte preservation of
-  everything you did not edit, `Ctrl+Z` / `Ctrl+Y` undo and redo.
-- 📦 **Batch editing** — select hundreds of rows and assign one value to all of them.
-- 🌗 **Polished details** — dark/light themes, drag & drop, keyboard shortcuts, Chinese UI, modern look.
+- ⭐ **Pin any variable** — click **☆** in the Variables page to pin unrecognized variables onto the Key-values page.
+- 🧩 **Slot values** — short lists (`mc.stats.charisma = [3, 0]`) render as one row with `[0]` / `[1]` inputs.
+- 🖼 **Unlock galleries, CGs and achievements** — edit Ren'Py `persistent` directly with search + select-all + batch editing.
+- 📋 **Paste & edit save codes** — decode SugarCube LZString, Base64, Hex, URL-encoded or plain JSON save strings in memory, edit them, and copy the updated code back to the clipboard.
+- 🛡 **Round-trip protection & rolling backups** — automatic `.bak`, `.original.bak`, and up to 15 timestamped snapshots under `.vngedi-backups/` with a one-click restore dialog. Formats that implement `roundTripCheck` automatically switch to read-only protection if lossless re-serialization fails.
+- 🔁 **Detects external changes** — checks file size & mtime on window focus and every 5 seconds; auto-refreshes when clean, prompts when dirty.
+- 🔍 **Search, compare & quick jump** — regex, numeric ranges (`>1000`, `100..200`), path patterns (`party.@gold`), explicit **Compare With…** save picker, and `Ctrl+K` quick jump across pages and variables.
+- 📦 **Batch editing with math ops** — assign values or apply relative `+` / `-` / `×` transforms across selected rows (including multi-slot rows).
+- 🧭 **Where is my save?** — built-in directory guide on the home screen with one-click folder opening and Windows FUSE/virtual-drive compatibility.
 
 ## Supported engines
 
@@ -55,21 +52,24 @@ anything you did not touch. It runs **entirely offline** — no uploads, no tele
 |---|---|
 | **Ren'Py 7 / 8** | `1-1-LT1.save`, `auto-1-LT1.save`, `quick-1-LT1.save`… (zip saves; variables listed by name) |
 | **Ren'Py persistent data** | `persistent` (gallery, CG and achievement unlock state) |
-| **HTML visual novels (Twine / SugarCube 2)** | `<game>-<date>.save`, exported via in-game **Saves → Save to Disk** |
+| **HTML visual novels (Twine / SugarCube 2)** | `<game>-<date>.save`, plus pasted save codes |
+| **TyranoScript / TyranoBuilder** | `.sav` (URL-encoded, plain JSON, or Base64; `f.*` / `sf.*` variables & thumbnails) |
+| **KiriKiri2 / KiriKiri Z / KAG** | `.ksd` (plaintext UTF-16LE/UTF-8 and Mode 0 / 1 / 2 zlib-compressed TJS2 dicts) |
 | **Naninovel (Unity)** | `GameSave001.json` / `.nson`, `GameQuickSave001`, `GameAutoSave001`, `GlobalSave` |
-| **Unity Easy Save & plain JSON** | `SaveFile.es3` (including password-encrypted), `save.json`, `slot1.json`…; plain JSON under a custom extension is detected by content |
+| **Unity Easy Save & plain JSON** | `SaveFile.es3` (password-encrypted & single-byte XOR auto-detection), `save.json`, `slot1.json`… |
 
-### Additional formats (inherited, being phased out)
+### Additional engines
 
 | Engine | Save files |
 |---|---|
+| **GameMaker / Godot ConfigFile** | `.ini` / `.cfg` (preserves comments, quotes, CRLF/LF, and Godot Variant literals) |
+| **Unreal Engine 4 / 5 (GVAS)** | `.sav` (lossless scalar/string/struct patching with integer bounds checks) |
 | **RPG Maker MZ / MV** | `file1.rmmzsave`, `file1.rpgsave`… |
 | **RPG Maker VX Ace / VX / XP** | `Save01.rvdata2`, `Save1.rvdata`, `Save1.rxdata` |
 | **RPG Maker 2000 / 2003** | `Save01.lsd`… |
 | **Wolf RPG Editor** (up to 3.279) | `SaveData01.sav`, `SaveData02.sav`… |
 
-The **Advanced** page works with *any* format: browse and edit every value like a file tree, even for engines
-that have no dedicated mapping yet.
+The **Advanced** page works with *any* supported format: browse and edit values like a tree even when no dedicated mapping exists.
 
 ## Install
 
@@ -87,16 +87,18 @@ Download the latest build from **[Releases](https://github.com/lswqwsl/VNGedi/re
 
 ## Quick start
 
-1. **Open** — press `Ctrl+O` or drag a save file onto the window.
+1. **Open** — press `Ctrl+O`, drag a save file onto the window, or click **粘贴存档码** (Paste Save Code).
 2. **Edit** — change values on the Key-values, Variables or Advanced page; edited cells are highlighted.
-3. **Save** — press `Ctrl+S`.
+3. **Save** — press `Ctrl+S` (or `Ctrl+Shift+S` for Save As).
 4. **Load** the save in your game.
 
 | Shortcut | Action |
 |---|---|
 | `Ctrl+O` | Open a save |
 | `Ctrl+S` | Save changes |
+| `Ctrl+Shift+S` | Save As |
 | `Ctrl+R` | Reload from disk (discard edits) |
+| `Ctrl+K` | Quick jump to pages or variables |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `Enter` / `Shift+Enter` | Move to next / previous row in a table |
 
@@ -105,22 +107,26 @@ Download the latest build from **[Releases](https://github.com/lswqwsl/VNGedi/re
 | Engine | Location |
 |---|---|
 | Ren'Py | `game/saves/` and `%APPDATA%\RenPy\<game folder>\` |
-| HTML / SugarCube | **Saves → Save to Disk** in the game |
+| TyranoScript / TyranoBuilder | `data/savedata/` in the game folder or user directory (`.sav`) |
+| KiriKiri / KiriKiri Z / KAG | `savedata/` in the game folder (`.ksd`) |
+| HTML / SugarCube | **Saves → Save to Disk** in the game, or paste save code |
 | Naninovel | its `Saves` folder, under the game directory or `%APPDATA%` |
 | Unity Easy Save | `%USERPROFILE%\AppData\LocalLow\<studio>\<game>` |
+| Godot (ConfigFile) | `%APPDATA%\Godot\app_userdata\<game>\` |
+| Unreal Engine (GVAS) | `%LOCALAPPDATA%\<game>\Saved\SaveGames\` |
+| GameMaker (INI) | `%LOCALAPPDATA%\<game>\` |
 | RPG Maker | MZ: `save/`, MV: `www/save/`, others: the game's main folder |
 | Wolf RPG | `Save/` in the game folder |
 
-The full guide — per-engine caveats, backups, external-change handling and troubleshooting — is in
-**[docs/USAGE.md](docs/USAGE.md)** (Chinese).
+Full Chinese user guide: **[docs/USAGE.md](docs/USAGE.md)**.
 
 ## Notes on safety
 
 - **Offline**: nothing about you or your saves is collected, sent or uploaded.
 - **No background network access**: the updater is disabled by default; links open in your browser only when clicked.
-- **Automatic backups**: `xxx.save.bak` (the previous version) and `xxx.save.original.bak` (the version before
-  the first VNGedi edit, never overwritten).
-- **Lossless writes**: untouched bytes, JSON indentation, numeric spelling and Ren'Py rollback data are preserved.
+- **Automatic backups & restore**: `xxx.save.bak`, `xxx.save.original.bak`, and rolling snapshots under `.vngedi-backups/` (up to 15), restorable from the header dialog.
+- **Lossless writes & read-only guard**: untouched bytes, JSON indentation, GVAS unknown properties, INI comments and Ren'Py rollback data are preserved; failed round-trip checks lock overwriting.
+- **Virtual drive compatibility**: custom async Rust `fs_ops` replaces `tauri-plugin-fs` so FUSE/virtual drives (e.g. `Z:\` where `canonicalize()` fails with OS error 1005) work cleanly.
 
 ## Development
 
@@ -135,9 +141,9 @@ npm run typecheck     # type check
 npm run tauri build   # build the installer
 ```
 
-See **[CONTRIBUTING.md](CONTRIBUTING.md)** for the contribution workflow, release steps and real-save regression
-tests. Adding a new engine? Read the **[format integration guide](docs/vng-format.md)** — the acceptance criterion
-is that an untouched save must round-trip byte-for-byte.
+- Contribution workflow & release checklist: **[CONTRIBUTING.md](CONTRIBUTING.md)**
+- Project architecture, FUSE/fs_ops design & maintainer handover: **[docs/HANDOVER.md](docs/HANDOVER.md)**
+- Adding a new save engine: **[docs/vng-format.md](docs/vng-format.md)**
 
 ## License and credits
 

@@ -18,8 +18,9 @@
 
 ---
 
-VNGedi 是一款**免费、开源、完全离线**的桌面存档编辑器，专门为视觉小说设计：
-Ren'Py、Naninovel、Unity（Easy Save / 通用 JSON）、以及 Twine/SugarCube 的 HTML 游戏都在支持范围内。
+VNGedi 是一款**免费、开源、完全离线**的桌面存档编辑器，主要面向视觉小说（同时兼容常见独立与 RPG 引擎）：
+Ren'Py、TyranoScript、吉里吉里（KiriKiri Z / KAG）、Naninovel、Unity（Easy Save / 单字节 XOR / 通用 JSON）、
+Twine/SugarCube（含粘贴存档码），以及 GameMaker / Godot（INI / ConfigFile）与 Unreal Engine 4/5（GVAS）都在支持范围内。
 它不需要你懂存档格式——打开存档，数值就按名字列好；改完保存，游戏照常读档。
 
 - **看不懂的二进制存档也能改**：Ren'Py 的对象、字典、列表会展开成 `player.hp`、`flags.chapter_2` 这样的名字。
@@ -40,8 +41,10 @@ Ren'Py、Naninovel、Unity（Easy Save / 通用 JSON）、以及 Twine/SugarCube
 | 🖼 **解锁画廊、CG 与成就** | Ren'Py 的 `persistent` 文件可以直接打开，搜索 `unlocked` → 全选 → 批量改成 `1`，几步搞定。 |
 | 🔁 **改完又进游戏玩了一段？程序自己发现** | 切回窗口立刻检查，之后每 5 秒看一次文件大小与修改时间；没有未保存修改就自动刷新，有修改就提示你选择，绝不悄悄覆盖。 |
 | 🔍 **存档里的每一个数值都能搜** | 精确文本、正则、数值比较（`>1000`、`100..200`）、路径匹配（`party.@gold`、`actors.**.@hp`）。还能对比两个存档，搜索「发生了变化」的数值，靠差异反推未知字段。 |
-| 🛡 **改不坏存档** | 每次保存前自动备份 `.bak` 与 `.original.bak`；未改动的部分逐字节原样写回；`Ctrl+Z` / `Ctrl+Y` 随时撤销重做。 |
-| 📦 **批量修改** | 勾选几百行，一次改成同一个值。整页解锁标记点两下就好。 |
+| 🛡 **改不坏存档** | 保存前自动备份 `.bak`、`.original.bak` 及 `.vngedi-backups/` 滚动历史快照（最多 15 份，可弹窗一键恢复）；打开时执行往返校验，发现异常自动开启「只读保护」；`Ctrl+Z` / `Ctrl+Y` 随时撤销重做。 |
+| 📋 **粘贴存档码编辑** | 首页支持直接粘贴 SugarCube LZString、Base64、Hex、URL 编码或纯 JSON 存档码，在内存中编辑后一键复制回写。 |
+| 📦 **批量修改与快速跳转** | 勾选几百行，批量设为指定值或执行 `+` / `-` / `×` 相对运算；按 `Ctrl+K` 跨页面实时模糊搜索变量。 |
+| 🧭 **我的存档在哪？** | 首页按引擎列出常见存档目录，并支持一键打开系统目录，兼容 Windows FUSE / 虚拟盘路径。 |
 | 🌗 **细节到位** | 明暗主题、拖放打开、快捷键、中文界面、无边框的现代 UI。 |
 
 ## 界面截图
@@ -111,7 +114,9 @@ Ren'Py、Naninovel、Unity（Easy Save / 通用 JSON）、以及 Twine/SugarCube
 |---|---|
 | 打开存档 | `Ctrl+O` |
 | 保存 | `Ctrl+S` |
+| 另存为 | `Ctrl+Shift+S` |
 | 从磁盘重新载入 | `Ctrl+R` |
+| 快速跳转页面 / 变量 | `Ctrl+K` |
 | 撤销 / 重做 | `Ctrl+Z` / `Ctrl+Y` |
 | 在表格中跳到下一行 / 上一行 | `Enter` / `Shift+Enter`（数字输入框内除外） |
 
@@ -129,9 +134,14 @@ Ren'Py、Naninovel、Unity（Easy Save / 通用 JSON）、以及 Twine/SugarCube
 | 引擎 | 位置 |
 |---|---|
 | Ren'Py | `game/saves/`，以及 `%APPDATA%\RenPy\<游戏目录>\` |
-| HTML / SugarCube | 游戏内 **Saves → Save to Disk** 导出的 `.save` |
+| TyranoScript / TyranoBuilder | 游戏目录 `data/savedata/` 或用户目录下的 `.sav` |
+| 吉里吉里 / KiriKiri Z / KAG | 游戏目录 `savedata/` 下的 `.ksd` |
+| HTML / SugarCube | 游戏内 **Saves → Save to Disk** 导出的 `.save`，或首页「粘贴存档码」 |
 | Naninovel | 游戏目录或 `%APPDATA%` 下的 `Saves` 子目录 |
 | Unity Easy Save | `%USERPROFILE%\AppData\LocalLow\<工作室>\<游戏>` |
+| Godot（ConfigFile） | `%APPDATA%\Godot\app_userdata\<游戏名>\` |
+| Unreal Engine（GVAS） | `%LOCALAPPDATA%\<游戏名>\Saved\SaveGames\` |
+| GameMaker（INI） | `%LOCALAPPDATA%\<游戏名>\` |
 | RPG Maker | MZ 在 `save/`，MV 在 `www/save/`，其余在游戏主目录 |
 | Wolf RPG | 游戏目录下的 `Save/` |
 
@@ -139,8 +149,10 @@ Ren'Py、Naninovel、Unity（Easy Save / 通用 JSON）、以及 Twine/SugarCube
 
 - **离线**：不收集、不发送任何关于你或你存档的信息；存档与游戏数据只在本机读写。
 - **不主动联网**：自动更新默认停用，界面里的外链只有点击时才用系统浏览器打开。
-- **自动备份**：`xxx.save.bak`（本次覆盖前）与 `xxx.save.original.bak`（第一次修改前，永不覆盖）。
-- **无损写回**：没改动的字节、JSON 缩进与数字写法、Ren'Py 的恢复数据都会保持一致。
+- **自动备份与回滚**：`xxx.save.bak`（本次覆盖前）、`xxx.save.original.bak`（首次修改前，永不覆盖）及 `.vngedi-backups/` 滚动历史快照（最多 15 份），顶部按钮可一键恢复。
+- **往返校验与只读保护**：部分格式在打开时自动校验能否无损重编码；异常时禁止直接覆盖原文件（仍可另存为副本）。
+- **无损写回**：没改动的字节、JSON 缩进与数字写法、Ren'Py 的恢复数据、GVAS 未改动属性与 INI 注释都会保持一致。
+- **兼容虚拟盘路径**：文件读写通过自研异步 Rust `fs_ops` 实现，支持 Windows FUSE 等虚拟挂载盘。
 
 发现安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
 
@@ -158,6 +170,7 @@ npm run tauri build   # 打包安装程序（src-tauri/target/release/bundle）
 ```
 
 - 贡献流程、发布步骤、各格式的测试方法见 **[CONTRIBUTING.md](CONTRIBUTING.md)**。
+- 项目架构、交接说明与维护踩坑记录见 **[docs/HANDOVER.md](docs/HANDOVER.md)**。
 - 想接入新的视觉小说引擎？看 **[接入指南](docs/vng-format.md)**：新增一个 `SaveFormat`、加一份往返测试，
   验收标准是「没改过的存档必须能逐字节写回」。
 - 欢迎提交 PR 与 Issue；提 Issue 时请附上引擎、存档文件名与复现步骤（不要附带加密/付费游戏的完整存档）。

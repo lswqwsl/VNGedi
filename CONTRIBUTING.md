@@ -36,7 +36,7 @@ npm run build
 如果改到了 Rust 代码（`src-tauri/`），再跑一遍：
 
 ```bash
-cd src-tauri && cargo check --locked
+cd src-tauri && cargo test --locked
 ```
 
 ## 项目结构
@@ -44,23 +44,29 @@ cd src-tauri && cargo check --locked
 ```
 src/
   formats/         各存档格式的读写、树与编辑器
+    codecs.ts      通用可逆编解码（URL / Base64 / Hex / 单字节 XOR）
     renpy/         Ren'Py 存档与 persistent
     sugarcube/     Twine/SugarCube 存档
-    json/          通用 JSON、Unity Easy Save、Naninovel
+    tyrano/        TyranoScript / TyranoBuilder (.sav)
+    kirikiri/      吉里吉里 / KiriKiri Z / KAG (.ksd)
+    ini/           GameMaker / Godot ConfigFile (.ini / .cfg)
+    gvas/          Unreal Engine 4 / 5 GVAS (.sav)
+    json/          通用 JSON、Unity Easy Save、Naninovel、XOR 自动识别
     marshal/       无损 Ruby Marshal 读写
     rgss/ mvmz/ vx/ vxace/ xp/ rm2k/ wolf/
-  components/      界面
-  hooks/  utils/   公共逻辑
+  components/      界面与弹窗（BackupHistoryModal / SaveCodeModal / QuickJumpModal…）
+  hooks/  utils/   状态管理、备份、存档码、路径与并发保护
   config.ts        产品名、仓库地址等品牌常量
-src-tauri/         Tauri 壳、权限与打包配置
-docs/              使用文档、接入指南、官网与截图
+src-tauri/         Tauri 壳、自研异步 fs_ops.rs 与打包配置
+docs/              使用文档、接入指南、交接维护说明（HANDOVER.md）与截图
 .github/workflows/ CI 与发布流水线
 ```
 
 几个可阅读的入口：
 
+- **[docs/HANDOVER.md](docs/HANDOVER.md)**：项目交接与长期维护手册（架构决策、FUSE 兼容、发版坑点、Dependabot 策略）。
 - **[docs/USAGE.md](docs/USAGE.md)**：用户使用说明（按引擎分节）。
-- **[docs/vng-format.md](docs/vng-format.md)**：新增一个引擎的完整步骤与模板。
+- **[docs/vng-format.md](docs/vng-format.md)**：新增一个引擎的完整步骤与注意事项。
 - **[NOTICE](NOTICE)**：代码来源、修改声明与第三方组件。
 
 ## 新增一个存档引擎
@@ -112,17 +118,17 @@ npx vitest run src/formats/renpy/corpus.test.ts
 1. 更新 `CHANGELOG.md`。
 2. 同步版本号：`package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`；
    如改了 Rust 依赖，让 `Cargo.lock` 一起更新（`cargo check`）。
-3. 提交并打标签：
+3. 提交并打标签（先同步 `package-lock.json` 与 `src-tauri/Cargo.lock`）：
 
    ```bash
-   git tag -a v0.9.2 -m "VNGedi 0.9.2"
+   git tag -a v0.10.1 -m "VNGedi v0.10.1"
    git push origin main
-   git push origin v0.9.2
+   git push origin v0.10.1
    ```
 
-4. `Release` 工作流会自动：跑类型检查与测试 → 构建 NSIS 安装包 → 生成免安装 zip → 创建 GitHub Release
-   → 把版本信息写回 `latest.json` 与 `docs/latest.json`。
-5. 检查 Release 页与官网版本号。
+4. `Release` 工作流会自动：跑类型检查、Vitest 与 `cargo test --locked` → 构建 NSIS 安装包 → 生成免安装 zip → 创建 GitHub Release。
+5. 注意：`main` 分支若开启了必过状态检查保护，`update-latest-json` 任务里的 `github-actions[bot]` 直推 `main` 会被拒绝；此时需手动同步并推送 `latest.json` 与 `docs/latest.json`（详情见 [docs/HANDOVER.md](docs/HANDOVER.md)）。
+6. 检查 Release 页、资产校验与官网版本号。
 
 ### 启用自动更新（当前默认关闭）
 

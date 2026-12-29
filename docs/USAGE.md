@@ -14,6 +14,10 @@
 - [Ren'Py 存档](#renpy-存档)
 - [Ren'Py 持久数据：画廊、CG 与成就](#renpy-持久数据画廊cg-与成就)
 - [HTML 游戏（Twine / SugarCube）](#html-游戏twine--sugarcube)
+- [TyranoScript / TyranoBuilder 存档](#tyranoscript--tyranobuilder-存档)
+- [吉里吉里 / KiriKiri Z / KAG 存档](#吉里吉里--kirikiri-z--kag-存档)
+- [GameMaker / Godot 配置存档（INI / ConfigFile）](#gamemaker--godot-配置存档ini--configfile)
+- [Unreal Engine 4 / 5（GVAS）存档](#unreal-engine-4--5gvas存档)
 - [JSON、Unity Easy Save 与 Naninovel](#jsonunity-easy-save-与-naninovel)
 - [RPG Maker 存档](#rpg-maker-存档)
 - [Wolf RPG Editor 存档](#wolf-rpg-editor-存档)
@@ -30,7 +34,12 @@
 | RPG Maker 2000/2003 | 游戏主目录，与 `RPG_RT.exe` 同级 | `Save01.lsd`、`Save02.lsd`…… |
 | Ren'Py | 游戏目录下的 `game/saves/`，以及 `%APPDATA%\RenPy\<游戏名>` | `1-1-LT1.save`、`auto-1-LT1.save`…… |
 | Ren'Py 持久数据 | 游戏目录下的 `game/saves/persistent`，或 `%APPDATA%\RenPy\<游戏目录>\persistent` | `persistent`（无扩展名） |
-| HTML 游戏（Twine / SugarCube） | 保存在浏览器或游戏窗口内部；用 **Saves → Save to Disk** 导出（一般在「下载」里） | `<游戏名>-<日期>.save` |
+| HTML 游戏（Twine / SugarCube） | 保存在浏览器或游戏窗口内部；用 **Saves → Save to Disk** 导出（一般在「下载」里），也可用首页「粘贴存档码」 | `<游戏名>-<日期>.save` |
+| TyranoScript / TyranoBuilder | 通常在游戏目录 `data/savedata/` 或用户目录 | `*.sav`（URL 编码或纯 JSON） |
+| 吉里吉里 / KiriKiri Z / KAG | 游戏目录下的 `savedata/` | `data*.ksd`、`datasu.ksd`、`datasc.ksd` |
+| GameMaker | `%LOCALAPPDATA%\<游戏名>\` | `*.ini` |
+| Godot（ConfigFile） | `%APPDATA%\Godot\app_userdata\<游戏名>\` | `*.cfg` |
+| Unreal Engine 4 / 5（GVAS） | `%LOCALAPPDATA%\<游戏名>\Saved\SaveGames\` | `*.sav` |
 | Wolf RPG Editor | 游戏目录下的 `Save/` | `SaveData01.sav`、`SaveData02.sav`…… |
 | JSON 存档、Unity Easy Save、Naninovel | 游戏目录或 `%APPDATA%`；Unity 游戏在 `%USERPROFILE%\AppData\LocalLow\<工作室>\<游戏>`；Naninovel 的槽位在其 `Saves` 子目录 | `save.json`、`SaveFile.es3`、`GameSave001.json`、`GameSave001.nson`、`GameQuickSave001.nson`、`GameAutoSave001.nson`、`GlobalSave.nson`…… |
 
@@ -61,9 +70,13 @@ Ren'Py 会在游戏目录和 `%APPDATA%` 两处各存一份并存取最新的一
 
 - 改过的值会高亮。
 - `Ctrl+Z` 撤销、`Ctrl+Y` 重做；按回文件原本的样子，「未保存」标记会自己消失。
-- `Ctrl+S` 保存，`Ctrl+R` 从磁盘重新载入（放弃内存里的修改）。
-- 保存前会自动备份：覆盖前的文件存为 `存档名.save.bak`，第一次修改前的原文件另存为
-  `存档名.save.original.bak`（不会再次覆盖）。游戏不会读这两个文件，改坏了把它们改名回去即可。
+- `Ctrl+S` 保存，`Ctrl+Shift+S` 另存为，`Ctrl+R` 从磁盘重新载入（放弃内存里的修改）。
+- `Ctrl+K` 打开快速跳转，模糊搜索页面、关键数值与变量名。
+- **我的存档在哪？**：空状态首页可展开常见引擎存档目录清单，并支持一键打开系统目录。
+- **只读保护（往返校验）**：支持校验的格式会在打开时自动检查能否无损重编码；若检测到异常，顶部会显示「只读保护」徽章并禁止直接覆盖原文件（仍可使用「另存为」导出副本）。
+- **备份历史与恢复**：保存前会自动生成 `存档名.save.bak`（覆盖前）、`存档名.save.original.bak`（首次修改前，永不覆盖）以及 `.vngedi-backups/<文件名>/` 下的滚动历史快照（最多 15 份）。点击顶部时钟图标即可查看时间点与大小，一键恢复。
+- **显式对比旧存档**：点击顶部对比图标，可选取另一份同格式存档作为「旧存档」对比变化。
+- **粘贴存档码编辑**：首页点「粘贴存档码」，支持纯 JSON、URL 编码、SugarCube LZString、Base64、Hex；修改后点顶部「复制存档码」写回剪贴板。
 - 没改过的内容会逐字节保持原样：缩进、键的顺序、`1.0` 这样的数字写法、超出双精度范围的数字都不会被动到。
 
 **自动发现磁盘上的变化**
@@ -78,8 +91,7 @@ Ren'Py 会在游戏目录和 `%APPDATA%` 两处各存一份并存取最新的一
 
 **批量修改**
 
-勾选若干行（或先搜索再用表头的全选框），在批量栏输入同一个值并应用。适合一次解开几百个旗标、
-整页画廊解锁标记。
+勾选若干行（或先搜索再用表头的全选框），在批量栏可选择直接设为指定值，或对数字执行 **`+` / `-` / `×` 相对运算**（支持多格数值行）。适合一次解开几百个旗标、整页画廊解锁标记或批量拉满好感度。
 
 **固定变量**
 
@@ -151,6 +163,38 @@ Ren'Py 读档会把游戏回滚到保存时那一行的开头。VNGedi 保存时
 4. 按 `Ctrl+S` 保存，然后在游戏里用 **Saves → Load from Disk** 选这个文件。
 
 修改只作用于存档所在的那一段（passage）。在游戏历史里往回翻，看到的还是修改前的旧值。
+
+如果游戏只提供字符串存档码（导出/导入文本框），也可以直接在 VNGedi 首页点「粘贴存档码」，改完点顶部「复制存档码」粘回游戏。
+
+## TyranoScript / TyranoBuilder 存档
+
+支持常见的 `.sav` 存档（URL 编码 JSON、传统 `%uXXXX` 编码、纯 JSON、Base64 包装 JSON）：
+
+- 「变量」页自动展开 `f.*`（单存档变量）与 `sf.*`（全局/画廊系统变量），并支持在顶部摘要显示存档标题、剧本文件与缩略图。
+- 未改动时原字节原样写回；修改时基于位置索引就地替换 JSON 值并保持原编码包装。
+
+## 吉里吉里 / KiriKiri Z / KAG 存档
+
+支持 `.ksd` 存档文件：
+
+- 明文 UTF-16LE / UTF-8 的 TJS2 字典/数组（含 `(const)` 标记、注释、稀疏数组）。
+- 混淆/压缩格式：`FE FE 00 FF FE`（Mode 0）、`FE FE 01 FF FE`（Mode 1）、`FE FE 02 FF FE`（Mode 2 zlib 压缩，兼容带/不带长度头两种变体）。
+- 注意：部分商业作品会对 `.ksd` 做二次定制加密，目前此类专有变体无法直接解析。
+
+## GameMaker / Godot 配置存档（INI / ConfigFile）
+
+支持 `.ini` 与 `.cfg`：
+
+- 无损保留 `;` / `#` 注释、行尾注释、引号风格（单/双引号）、键顺序与 CRLF / LF 换行。
+- Godot Variant 字面量（如 `Vector2(10, 20)`、`Color(...)`）以文本形式展示和编辑，禁止插入破坏行结构的换行符。
+
+## Unreal Engine 4 / 5（GVAS）存档
+
+支持标准 GVAS 魔数开头的 `.sav` 存档（v2 / v3）：
+
+- 自动解析常见标量（`Int8/16/32/64`、`UInt16/32/64`、`Float`、`Double`、`Bool`）、字符串（`Str`、`Name`）及可完整解析的嵌套结构体（`StructProperty`）。
+- 修改整数时自动校验对应位宽与有符号/无符号取值范围，防止静默溢出。
+- 未知属性或定长结构体（如 `Vector`、`Guid`、`ArrayProperty` 等）按原始字节无损保留；打开时自动执行往返字节校验，不一致即启用只读保护。
 
 ## JSON、Unity Easy Save 与 Naninovel
 

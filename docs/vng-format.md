@@ -1,99 +1,63 @@
-# 视觉小说存档接入指南
+# 视觉小说与多引擎存档接入指南
 
-项目方向是**以视觉小说（VNG）存档为主要目标**。注册表已经改造过：格式可以分成
-「视觉小说」与「附带支持」两组，组的成员写在 `src/formats/index.ts` 的
-`PRIMARY_FORMAT_IDS` 里，改这一个数组就能调整，不用动 UI。
+项目方向是**以视觉小说（VNG）存档为主要目标**，同时兼容常见独立与 RPG 引擎。
+注册表位于 `src/formats/index.ts`：主分组（视觉小说）成员写在 `PRIMARY_FORMAT_IDS` 里，
+改这一个数组就能调整分组与默认排序，无需改动 UI。
 
-## 现在算作视觉小说的三种
+## 当前已支持格式
 
-| 格式 id | 覆盖的引擎 | 状态 |
-|---|---|---|
-| `renpy` | Ren'Py 7 / 8（绝大多数商业与同人视觉小说） | 已有，变量按名称列出 |
-| `renpy-persistent` | Ren'Py 的 `persistent`：画廊、CG、成就的解锁状态 | 已有，变量按名称列出 + 批量修改 |
-| `sugarcube` | Twine / SugarCube 2 的 HTML 视觉小说 | 已有，剧情变量按名称列出 |
-| `json` | Naninovel、Unity Easy Save、以及任何纯 JSON 存档 | 已有，变量按名称 + 「高级」页全树 |
+### 视觉小说主分组（`PRIMARY_FORMAT_IDS`）
 
-这四类排在最前，在「打开」对话框里合成一组叫 **视觉小说存档**
-（`persistent` 没有扩展名，没法放进按扩展名过滤的对话框分组里，所以它在「所有文件」里选）。
-RPG Maker 各代、Wolf RPG、rm2k 是继承下来的附带支持，排在后面。
+| 格式 id | 覆盖的引擎 | 扩展名 / 文件 | 状态 |
+|---|---|---|---|
+| `renpy` | Ren'Py 7 / 8 | `.save` | 已支持：zip 存档、缩略图、关键数值中文映射、rollback 同步 |
+| `renpy-persistent` | Ren'Py 持久数据 | `persistent`（无扩展名） | 已支持：zlib + pickle，支持批量解锁画廊/成就 |
+| `sugarcube` | Twine / SugarCube 2 | `.save` | 已支持：磁盘存档与剪贴板存档码 |
+| `tyrano` | TyranoScript / TyranoBuilder | `.sav` | 已支持：URL 编码（含 `%uXXXX`）/ 纯 JSON / Base64，`f.*` / `sf.*` 变量与缩略图 |
+| `kirikiri` | 吉里吉里 / KiriKiri Z / KAG | `.ksd` | 已支持：明文 UTF-16LE / UTF-8 及 Mode 0 / 1 / 2（zlib） |
+| `json` | Naninovel、Unity Easy Save、通用 JSON | `.json` / `.es3` / `.nson` / `.bytes` | 已支持：gzip/deflate/zlib、ES3/AES 密码扫描、单字节 XOR 自动识别、XML plist |
 
-> 一个引擎可以有多个格式：Ren'Py 的存档是 zip（`renpy`），跨存档的持久数据是
-> zlib 压缩的 pickle（`renpy-persistent`），两者共用 `src/formats/renpy/variables.ts` 里的
-> 变量遍历逻辑，只有容器和路径规则不同。
+### 其他引擎格式
 
+| 格式 id | 覆盖的引擎 | 扩展名 | 备注 |
+|---|---|---|---|
+| `ini` | GameMaker / Godot ConfigFile | `.ini` / `.cfg` | 无损保留注释、引号与换行符，支持 Godot Variant 文本 |
+| `gvas` | Unreal Engine 4 / 5（GVAS） | `.sav` | 无损修补标量、字符串与可解析结构体，带整数位宽校验 |
+| `mvmz` | RPG Maker MZ / MV | `.rmmzsave` / `.rpgsave` | 完整页面（队伍/物品/装备/开关/变量/高级） |
+| `vxace` / `vx` / `xp` | RPG Maker VX Ace / VX / XP | `.rvdata2` / `.rvdata` / `.rxdata` | 基于无损 Ruby Marshal |
+| `wolf` | Wolf RPG Editor（≤ 3.279） | `.sav` | 无 `sniff()`，依赖 `detectFormat` 回退规则 |
+| `rm2k` | RPG Maker 2000 / 2003 | `.lsd` | 基于 liblcf 树结构 |
 
-## 还没覆盖的常见视觉小说引擎
+> **关键约定**：多格式共用扩展名（例如 `.sav` 同时属于 `tyrano`、`gvas`、`wolf`）时，
+> `detectFormat()` 会先依次调用每个候选格式的 `sniff(bytes)`；若均未命中，优先回退到**没有定义 `sniff()`** 的格式
+> （如 `wolf`），因此**绝不能**给 `sniff()` 写过于宽泛的匹配条件！
 
-下面这些是玩家最常问「能不能改存档」的，目前都要靠「高级」页硬找，或者根本打不开。
-每接一个都是纯收益：
+## 还没覆盖的常见引擎（建议有真实样例再接）
 
 | 引擎 | 存档大致形态（待用样例核实） |
 |---|---|
-| 吉里吉里 / KiriKiri Z | 游戏目录 `savedata/` 下的自有二进制存档 |
-| TyranoScript（ティラノスクリプト） | 常见是浏览器 `localStorage` 导出的 JSON，或 `data/savedata/` 下的文件 |
-| NScripter | 游戏目录下的 `.sav` / `nscript.dat` 体系 |
-| Siglus / RealLive / BGI（Key、VisualArts 系） | 各代自有容器，通常带压缩或加密 |
-| Artemis / CatSystem2 / Majiro | 自有二进制存档 |
+| NScripter / ONScripter | 游戏目录下的 `.sav` / `nscript.dat` 体系 |
+| Wolf RPG 3.28+ | 新版加密存档 |
+| Unity Save Game Free | Base64 + Rijndael-256（32 字节块）+ PBKDF2-SHA1 |
+| Godot 二进制（`var_to_bytes`） | Godot Variant 二进制序列化 |
+| Siglus / RealLive / BGI / Artemis / CatSystem2 / Majiro | 各代自有容器，通常带压缩或加密 |
 
-> 上表只写了方向，具体文件名、容器、是否加密**必须用真实存档核实**。
-> 不猜测格式，猜出来的解析器只会写坏存档。
+> 具体文件名、容器与加密方式**必须用真实存档核实**，不要盲猜格式。
 
 ## 接入一个引擎的完整步骤
 
-1. **准备一份样例**（放到项目外的任意目录，或 `D:\v\VNGedi\samples\`）。最有价值的是
-   **同一进度、只改了一件事的两份**：进游戏、记下金钱、买东西再存一次，
-   两份存档 diff 出来变化的字段就是金钱。在 Issue 或 PR 里说明引擎、文件名与来源。
-2. 按样例写 `src/formats/<id>/index.ts`，导出 `SaveFormat` 对象，
-   实现 `matches` / `read` / `write` / `tree` / `editor`；如果存档里自带标题、
-   游玩时长或预览图，再加一个可选的 `summary(save, filePath)`，它们会显示在界面顶部
-   的存档信息条里（Ren'Py 的缩略图就是这么来的）。
-3. 加进 `src/formats/index.ts` 的 `RAW_FORMATS`；如果它是视觉小说，
-   把 `<id>` 也加进 `PRIMARY_FORMAT_IDS`。
-4. 加 `src/formats/__fixtures__/<id>/` 与往返测试，验收标准只有一条：
-   **没改过的存档必须能逐字节写回原文件**。这条过了，才敢让人拿去改真存档。
-5. 至少再拿一份别人的存档（不同进度）跑一次，确认没有写死偏移。
-
-## 模板：存档是 JSON
-
-`src/formats/json/` 已经是一套完整的无损 JSON 读写（保缩进、保数字类型、
-支持 gzip 与带密码的 Easy Save）。如果新引擎的存档本质是 JSON，
-新格式就是它的一层薄封装：
-
-```ts
-import { SaveFormat } from '../types';
-import { jsonFormat } from '../json';
-
-/** 某引擎的视觉小说存档。 */
-export const someVnFormat: SaveFormat = {
-  ...jsonFormat,                 // 继承 read / write / tree / editor
-  id: 'somevn',
-  label: '某引擎视觉小说',
-  hint: '存档在游戏的 savedata 目录里',
-  extensions: ['sav'],           // TODO 按真实扩展名填
-  matches: (filePath) => /\.sav$/i.test(filePath),
-  sniff: (bytes) => {
-    if (!jsonFormat.sniff?.(bytes)) return false;
-    // TODO 找一个该引擎特有的顶层键，避免和别的 .sav 撞车
-    return true;
-  },
-};
-```
-
-之后再按需要把金币、好感度这些字段映射过去（改 `editor` 里的 getter/setter），
-就能从「变量」页按名字改，而不是在树里翻。
-
-## 模板：存档是自定义二进制
-
-照 `src/formats/wolf/`（XOR 加密的定长记录）或 `src/formats/rm2k/`（LCF 树）的结构写：
-
-- `read` 返回 `{ data, meta }`，`meta` 里存回写需要的细节（密钥、压缩方式、原始长度、填充）；
-- `write` 必须能逐字节还原没改过的存档；
-- `tree.roots / children / valueOf / setValue` 让「高级」页能浏览全文——**先把这一层做出来**，
-  字段映射可以以后慢慢加，玩家立刻就能用。
+1. **准备真实样例**（放到项目外的目录）。最有价值的是**同一进度、只改了一件事的两份**，
+   diff 出来变化的字段即为目标数值。
+2. 在 `src/formats/<id>/index.ts` 实现并导出 `SaveFormat` 对象：
+   - 必填：`id`、`label`、`extensions`、`matches`、`read`、`write`、`loadDatabase`、`gameName`、`editor`、`tree`
+   - 推荐：`sniff`（严格匹配特征，避免误抢扩展名）、`roundTripCheck`（打开时验证无损往返，失败自动只读保护）、
+     `sameData`、`pages`、`namedVariables`、`summary`、`related`
+3. 在 `src/formats/index.ts` 的 `RAW_FORMATS` 中注册；若属于视觉小说主分组，同步加入 `PRIMARY_FORMAT_IDS`。
+4. 添加 `*.test.ts` 往返测试：验收标准只有一条——**未改动的存档必须能逐字节写回原文件**。
+5. 若格式本质是 JSON、URL 编码、Base64、Hex 或单字节 XOR，优先复用 `src/formats/codecs.ts` 与 `src/formats/json/`。
+6. 若格式包含自定义二进制，照 `src/formats/gvas/` 或 `src/formats/wolf/` 的模式设计：保留未知块原始字节，修改时精确重算长度头。
 
 ## 逐步收拢旧格式
 
-方向定下来之后，`RAW_FORMATS` 里继承来的六类 RPG 格式可以按需删除：删掉格式目录、
-它在 `RAW_FORMATS` 里的那一行、`__fixtures__` 里的样例，以及
-`src/formats/{wolf,rm2k}/LICENSE-*.txt` 这类随格式走的第三方许可文件。
-删完跑 `npx tsc --noEmit`、`npm test`、`npm run build` 确认没有残留引用。
+如未来需要精简 inherited RPG 格式，只需删除对应格式目录、它在 `RAW_FORMATS` 中的注册项、
+对应 `__fixtures__` 样例以及随格式附带的第三方许可文件，再跑 `npm run typecheck && npm test && npm run build` 即可。
