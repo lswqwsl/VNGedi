@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import styled from "styled-components";
 import StyledText from "./StyledText";
 
@@ -123,45 +123,48 @@ const Tooltip: React.FC<TooltipProps> = ({
   fontSize = "inherit"
 }) => {
   const [show, setShow] = useState(false);
-  const [timeoutId, setTimeoutId] = useState<NodeJS.Timeout | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasText = Boolean(text && text.trim());
 
-  const handleMouseEnter = useCallback(() => {
-    const id = setTimeout(() => setShow(true), 1000); // Show after 1 seconds
-    setTimeoutId(id);
+  const clearTimer = useCallback(() => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
   }, []);
 
+  const handleMouseEnter = useCallback(() => {
+    if (!hasText) return;
+    clearTimer();
+    timeoutRef.current = setTimeout(() => setShow(true), 1000);
+  }, [hasText, clearTimer]);
+
   const handleMouseLeave = useCallback(() => {
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-    }
+    clearTimer();
     setShow(false);
-  }, [timeoutId]);
+  }, [clearTimer]);
 
-  useEffect(() => {
-    return () => {
-      if (timeoutId) {
-        clearTimeout(timeoutId);
-      }
-    };
-  }, [timeoutId]);
-
-  const hasText = Boolean(text && text.trim());
+  useEffect(() => clearTimer, [clearTimer]);
 
   return (
     <TooltipWrapper
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
+      onFocus={handleMouseEnter}
+      onBlur={handleMouseLeave}
     >
       {children}
-      <TooltipText
-        fontSize={fontSize}
-        $show={show}
-        $hasText={hasText}
-        width={width}
-        $placement={placement}
-      >
-        <StyledText text={text}></StyledText>
-      </TooltipText>
+      {hasText && (
+        <TooltipText
+          fontSize={fontSize}
+          $show={show}
+          $hasText={hasText}
+          width={width}
+          $placement={placement}
+        >
+          <StyledText text={text}></StyledText>
+        </TooltipText>
+      )}
     </TooltipWrapper>
   );
 };

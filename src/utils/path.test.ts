@@ -16,9 +16,10 @@ describe('ancestorDirs', () => {
       'C:/Games/Studio/MyGame',
       'C:/Games/Studio',
       'C:/Games',
-      'C:',
+      'C:/',
     ]);
-    expect(ancestorDirs('/home/me/Games/MyGame/save/slot1.es3')).toEqual(['/home/me/Games/MyGame/save', '/home/me/Games/MyGame', '/home/me/Games', '/home/me', '/home']);
+    expect(ancestorDirs('/home/me/Games/MyGame/save/slot1.es3')).toEqual(['/home/me/Games/MyGame/save', '/home/me/Games/MyGame', '/home/me/Games', '/home/me', '/home', '/']);
+    expect(ancestorDirs('\\\\?\\C:\\Games\\Demo\\save.dat')).toEqual(['C:/Games/Demo', 'C:/Games', 'C:/']);
   });
 
   it('stops at maxLevels', () => {

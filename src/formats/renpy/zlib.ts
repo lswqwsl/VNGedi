@@ -6,15 +6,36 @@
  * block is cut off before decompressing.
  */
 
-async function transform(data: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-  const out = new Blob([data as BlobPart]).stream().pipeThrough(stream);
-  return new Uint8Array(await new Response(out).arrayBuffer());
+const MAX_INFLATE_BYTES = 256 * 1024 * 1024;
+
+async function transform(data: Uint8Array, stream: CompressionStream | DecompressionStream, maxBytes?: number): Promise<Uint8Array> {
+  const reader = new Blob([data as BlobPart]).stream().pipeThrough(stream).getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (maxBytes !== undefined && total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new Error('解压数据超出安全上限');
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out;
 }
 
 export async function inflateZlib(data: Uint8Array): Promise<Uint8Array> {
   try {
-    return await transform(data, new DecompressionStream('deflate'));
-  } catch {
+    return await transform(data, new DecompressionStream('deflate'), MAX_INFLATE_BYTES);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('安全上限')) throw error;
     throw new Error('压缩数据无法解开（文件可能已损坏）');
   }
 }

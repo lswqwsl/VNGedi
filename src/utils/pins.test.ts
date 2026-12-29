@@ -5,6 +5,7 @@ const store = new Map<string, string>();
 vi.mock('./storage', () => ({
   readSetting: (key: string) => store.get(key) ?? null,
   writeSetting: (key: string, value: string) => store.set(key, value),
+  removeSetting: (key: string) => store.delete(key),
 }));
 
 const { clearPins, getPins, isPinned, togglePin } = await import('./pins');

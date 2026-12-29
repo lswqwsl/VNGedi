@@ -5,12 +5,16 @@ import { faUsers, faBox, faToggleOn, faCogs, faGun, faShieldHalved, faInfoCircle
 import { useContent } from '../context/ContentContext';
 import { EditorPage } from '../formats';
 
-const SidebarItem = styled.div<{ $isSelected: boolean }>`
+const SidebarItem = styled.button.attrs({ type: 'button' })<{ $isSelected: boolean }>`
   display: flex;
   align-items: center;
+  width: 100%;
   margin: 4px 0;
   padding: 10px;
+  border: none;
   border-radius: 8px;
+  font: inherit;
+  text-align: left;
   transition: background-color 0.3s ease, color 0.3s ease;
   cursor: pointer;
   color: ${({ theme, $isSelected }) => $isSelected ? theme.selectedColor : theme.color};
@@ -20,6 +24,11 @@ const SidebarItem = styled.div<{ $isSelected: boolean }>`
     background-color: ${({ theme, $isSelected }) => $isSelected ? theme.selectedBackground : theme.hoverBackground};
     /* Keep the selected item's white text readable on its blue background. */
     color: ${({ theme, $isSelected }) => $isSelected ? theme.selectedColor : theme.primaryColor};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${({ theme }) => theme.primaryColor};
+    outline-offset: -2px;
   }
 `;
 
@@ -89,7 +98,12 @@ const Sidebar: React.FC<SidebarProps> = ({ onSelect, selectedContent }) => {
     <SidebarContainer>
       <SidebarContent>
         {pages.map(({ page, icon }) => (
-          <SidebarItem key={page} onClick={() => onSelect(page)} $isSelected={selectedContent === page}>
+          <SidebarItem
+            key={page}
+            onClick={() => onSelect(page)}
+            $isSelected={selectedContent === page}
+            aria-current={selectedContent === page ? 'page' : undefined}
+          >
             <Icon icon={icon} />
             {PAGE_LABELS[page]}
           </SidebarItem>
@@ -99,6 +113,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onSelect, selectedContent }) => {
         <SidebarItem
           onClick={() => onSelect('About')}
           $isSelected={selectedContent === 'About'}
+          aria-current={selectedContent === 'About' ? 'page' : undefined}
         >
           <Icon icon={faInfoCircle} />
           {PAGE_LABELS.About}

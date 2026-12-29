@@ -20,7 +20,9 @@ export function sameValue(a: unknown, b: unknown, seen = new WeakMap<object, Wea
   }
   if (a instanceof Map || b instanceof Map) {
     if (!(a instanceof Map) || !(b instanceof Map) || a.size !== b.size) return false;
-    for (const [key, value] of a) if (!b.has(key) || !sameValue(value, b.get(key), seen)) return false;
+    for (const [key, value] of a) {
+      if (!b.has(key) || !sameValue(value, b.get(key), seen)) return false;
+    }
     return true;
   }
   if (Array.isArray(a) !== Array.isArray(b)) return false;

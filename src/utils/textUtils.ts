@@ -65,9 +65,9 @@ export const convertText = (text: string): { text: string; color: string }[] => 
         });
       }
 
-      // Update the current color based on the match
+      // Update the current color based on the match; fall back to inherit/default instead of black.
       const colorCode = parseInt(match[1], 10);
-      currentColor = colorMap[colorCode] || '#000000';
+      currentColor = colorMap[colorCode] ?? 'inherit';
 
       lineLastIndex = match.index + match[0].length; // Update lineLastIndex to end of match
     }

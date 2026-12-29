@@ -79,8 +79,36 @@ export function encodeLiteral(edit: LeafEdit, protocol: number): Uint8Array {
       return bytes;
     }
     case 'str': {
-      const data = encoder.encode(value as string);
-      if (edit.byteString) return data.length < 256 ? sized(OP.SHORT_BINSTRING, data, 1) : sized(OP.BINSTRING, data, 4);
+      const str = String(value);
+      const data = encoder.encode(str);
+      if (edit.byteString) {
+        if (protocol < 1) {
+          let escaped = '';
+          for (const byte of data) {
+            if (byte === 0x5c) escaped += '\\\\';
+            else if (byte === 0x27) escaped += "\\'";
+            else if (byte === 0x0a) escaped += '\\n';
+            else if (byte === 0x0d) escaped += '\\r';
+            else if (byte >= 0x20 && byte <= 0x7e) escaped += String.fromCharCode(byte);
+            else escaped += `\\x${byte.toString(16).padStart(2, '0')}`;
+          }
+          return ascii(`S'${escaped}'\n`);
+        }
+        return data.length < 256 ? sized(OP.SHORT_BINSTRING, data, 1) : sized(OP.BINSTRING, data, 4);
+      }
+      if (protocol < 1) {
+        let escaped = '';
+        for (const ch of str) {
+          const cp = ch.codePointAt(0)!;
+          if (cp === 0x5c) escaped += '\\\\';
+          else if (cp === 0x0a) escaped += '\\u000a';
+          else if (cp === 0x0d) escaped += '\\u000d';
+          else if (cp <= 0x7f) escaped += ch;
+          else if (cp <= 0xffff) escaped += `\\u${cp.toString(16).padStart(4, '0')}`;
+          else escaped += `\\U${cp.toString(16).padStart(8, '0')}`;
+        }
+        return ascii(`V${escaped}\n`);
+      }
       if (protocol >= 4 && data.length < 256) return sized(OP.SHORT_BINUNICODE, data, 1);
       return sized(OP.BINUNICODE, data, 4);
     }
@@ -99,7 +127,7 @@ export function encodeLiteral(edit: LeafEdit, protocol: number): Uint8Array {
  * stack (`... PUT n POP <new value>`).
  */
 export function writePickle(parsed: ParsedPickle, edits: ReadonlyMap<number, LeafEdit>): Uint8Array {
-  const { bytes, ops, protocol, memoOfSite, putOfMemo, gotMemos } = parsed;
+  const { bytes, ops, protocol, putsOfSite, gotPuts } = parsed;
   if (edits.size === 0) return bytes.slice(0, ops[ops.length - 1].end);
 
   const chunks: Uint8Array[] = ops.map((op) => bytes.subarray(op.start, op.end));
@@ -109,9 +137,11 @@ export function writePickle(parsed: ParsedPickle, edits: ReadonlyMap<number, Lea
     const op = ops[site];
     if (!op) throw new Error(`找不到 pickle 操作 ${site}`);
     const literal = encodeLiteral(edit, protocol);
-    const slot = memoOfSite.get(site);
-    if (!isGetOp(op.code) && slot !== undefined && gotMemos.has(slot)) {
-      appendAfter.set(putOfMemo.get(slot)!, concat([Uint8Array.of(OP.POP), literal]));
+    const putIndices = putsOfSite.get(site);
+    if (!isGetOp(op.code) && putIndices && putIndices.some((idx) => gotPuts.has(idx))) {
+      // Append after the LAST consecutive PUT/MEMOIZE so every memo slot keeps the old value.
+      const lastPut = putIndices[putIndices.length - 1];
+      appendAfter.set(lastPut, concat([Uint8Array.of(OP.POP), literal]));
     } else {
       chunks[site] = literal;
     }

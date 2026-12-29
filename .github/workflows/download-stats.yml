@@ -22,8 +22,9 @@ jobs:
     steps:
       - name: Check out the stats branch (created on the first run)
         run: |
-          url="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
-          if git clone --quiet --depth 1 --branch stats "$url" stats; then
+          url="https://github.com/${REPO}.git"
+          auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          if git -c http.extraheader="$auth_header" clone --quiet --depth 1 --branch stats "$url" stats; then
             exit 0
           fi
           git init --quiet stats
@@ -56,5 +57,10 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add README.md downloads.csv
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
           git commit --quiet -m "Download stats $(date -u +%Y-%m-%d)"
-          git push --quiet origin stats
+          auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth_header" push --quiet origin stats

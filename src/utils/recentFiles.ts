@@ -1,11 +1,17 @@
+import { stripVerbatimPrefix } from './path';
 import { readSetting, writeSetting } from './storage';
 
 const RECENT_FILES_KEY = 'recentFiles';
 const MAX_RECENT_FILES = 8;
 
 function samePath(left: string, right: string): boolean {
-  const isWindowsPath = /^(?:[a-z]:[\\/]|\\\\)/i.test(left) || /^(?:[a-z]:[\\/]|\\\\)/i.test(right);
-  return isWindowsPath ? left.toLowerCase() === right.toLowerCase() : left === right;
+  const normLeft = stripVerbatimPrefix(left);
+  const normRight = stripVerbatimPrefix(right);
+  const isWindowsPath = /^(?:[a-z]:[\\/]|\\\\)/i.test(normLeft) || /^(?:[a-z]:[\\/]|\\\\)/i.test(normRight);
+  if (isWindowsPath) {
+    return normLeft.replace(/\//g, '\\').toLowerCase() === normRight.replace(/\//g, '\\').toLowerCase();
+  }
+  return normLeft === normRight;
 }
 
 export function getRecentFiles(): string[] {
@@ -22,6 +28,7 @@ export function getRecentFiles(): string[] {
 }
 
 export function rememberRecentFile(filePath: string): string[] {
+  if (!filePath) return getRecentFiles();
   const recentFiles = [filePath, ...getRecentFiles().filter((path) => !samePath(path, filePath))].slice(0, MAX_RECENT_FILES);
   writeSetting(RECENT_FILES_KEY, JSON.stringify(recentFiles));
   return recentFiles;

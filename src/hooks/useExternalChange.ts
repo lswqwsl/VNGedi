@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast, ToastOptions } from 'react-toastify';
 import { useContent } from '../context/ContentContext';
 import { diskState, fileStamp, FileStamp } from '../utils/externalChange';
-import { useReloadFromDisk } from './useActions';
+import { isSaveInFlight, useReloadFromDisk } from './useActions';
 
 const toastOptions: ToastOptions = {
   position: 'bottom-right',
@@ -47,7 +47,7 @@ export const useExternalChange = (): ExternalChangeState => {
   const [waiting, setWaiting] = useState(false);
   const latest = useRef(content);
   latest.current = content;
-  /** A change the user chose to keep their edits over; asked about again on save, not every two seconds. */
+  /** A change the user chose to keep their edits over; asked about again on save, not every five seconds. */
   const dismissed = useRef<FileStamp | null>(null);
   const reported = useRef<FileStamp | null>(null);
   const busy = useRef(false);
@@ -64,7 +64,11 @@ export const useExternalChange = (): ExternalChangeState => {
   }, [content.filePath, content.fileStamp]);
 
   useEffect(() => {
-    if (content.filePath !== opened.current.path) opened.current = { path: content.filePath ?? '', at: Date.now() };
+    if (content.filePath !== opened.current.path) {
+      opened.current = { path: content.filePath ?? '', at: Date.now() };
+      readable.current = false;
+      warned.current = false;
+    }
   }, [content.filePath]);
 
   const clear = useCallback(() => {
@@ -78,9 +82,9 @@ export const useExternalChange = (): ExternalChangeState => {
     let stopped = false;
 
     const check = async () => {
-      if (stopped || busy.current) return;
+      if (stopped || busy.current || isSaveInFlight(filePath)) return;
       const current = await fileStamp(filePath);
-      if (stopped || latest.current.filePath !== filePath) return;
+      if (stopped || latest.current.filePath !== filePath || isSaveInFlight(filePath)) return;
       if (current === null) {
         // Gone, locked, or no permission to look: say so once, after a while,
         // rather than quietly never noticing the game's own saves.
@@ -106,9 +110,14 @@ export const useExternalChange = (): ExternalChangeState => {
       }
       busy.current = true;
       try {
-        await reloadFromDisk(filePath, format);
-        reloadNotify('磁盘上的存档变了（游戏里存的档？），已经自动刷新成最新的数值。');
-        clear();
+        const applied = await reloadFromDisk(filePath, format, {
+          onlyIfClean: true,
+          isCurrent: () => ({ sameFile: latest.current.filePath === filePath, dirty: !!latest.current.dirty }),
+        });
+        if (applied) {
+          reloadNotify('磁盘上的存档变了（游戏里存的档？），已经自动刷新成最新的数值。');
+          clear();
+        }
       } catch {
         // Half-written by the game, or locked for a moment: the next check tries again.
       } finally {
@@ -143,8 +152,13 @@ export const useExternalChange = (): ExternalChangeState => {
     const { filePath, format } = latest.current;
     dismissed.current = null;
     clear();
-    if (!filePath || !format) return;
-    void reloadFromDisk(filePath, format).catch((error) => errorNotify(`重新载入存档时出错！\n${error}`));
+    if (!filePath || !format || busy.current) return;
+    busy.current = true;
+    void reloadFromDisk(filePath, format)
+      .catch((error) => errorNotify(`重新载入存档时出错！\n${error}`))
+      .finally(() => {
+        busy.current = false;
+      });
   }, [clear, reloadFromDisk]);
 
   const keepMine = useCallback(() => {

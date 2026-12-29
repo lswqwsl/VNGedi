@@ -1,4 +1,4 @@
-import { readSetting, writeSetting } from './storage';
+import { readSetting, removeSetting, writeSetting } from './storage';
 
 /**
  * Variables the player pinned to the "key values" page, per game.
@@ -33,15 +33,15 @@ export const isPinned = (gameName: string, name: string): boolean => getPins(gam
 
 /** Pins `name`, or unpins it when it is already there. Returns the new list. */
 export function togglePin(gameName: string, name: string): string[] {
-  if (!gameName) return [];
+  if (!gameName || !name) return getPins(gameName);
   const pins = getPins(gameName);
   const next = pins.includes(name) ? pins.filter((pinned) => pinned !== name) : [...pins, name].slice(-MAX_PINS);
-  if (next.length === 0) writeSetting(keyFor(gameName), '[]');
+  if (next.length === 0) removeSetting(keyFor(gameName));
   else writeSetting(keyFor(gameName), JSON.stringify(next));
   return next;
 }
 
 export function clearPins(gameName: string): string[] {
-  if (gameName) writeSetting(keyFor(gameName), '[]');
+  if (gameName) removeSetting(keyFor(gameName));
   return [];
 }

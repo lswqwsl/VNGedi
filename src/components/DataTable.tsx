@@ -196,14 +196,19 @@ function moveBetweenRows(event: KeyboardEvent<HTMLTableSectionElement>) {
   }
 }
 
-/** null sorts first, numbers numerically, everything else as text. */
+/** null sorts first, numbers numerically (even when mixed with numeric strings), everything else as text. */
 function compare(a: CellValue, b: CellValue): number {
   if (a === b) return 0;
   if (a === null) return -1;
   if (b === null) return 1;
   if (typeof a === 'number' && typeof b === 'number') return a - b;
   if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
-  return String(a).localeCompare(String(b), undefined, { numeric: true });
+  const aStr = String(a);
+  const bStr = String(b);
+  const aNum = aStr.trim() !== '' && /^[-+]?(\d+\.?\d*|\.\d+)$/.test(aStr.trim()) ? Number(aStr) : NaN;
+  const bNum = bStr.trim() !== '' && /^[-+]?(\d+\.?\d*|\.\d+)$/.test(bStr.trim()) ? Number(bStr) : NaN;
+  if (Number.isFinite(aNum) && Number.isFinite(bNum)) return aNum - bNum;
+  return aStr.localeCompare(bStr, undefined, { numeric: true });
 }
 
 function DataTable<Row>({
@@ -274,9 +279,9 @@ function DataTable<Row>({
   const narrowed = sortedRows.length !== rows.length;
 
   // Whichever rows the current search and filters leave: "pick all" means those.
-  const shownKeys = sortedRows.map((row) => String(rowKey(row)));
-  const pickedAll = shownKeys.length > 0 && shownKeys.every((key) => selection?.selected.has(key));
-  const pickedSome = shownKeys.some((key) => selection?.selected.has(key));
+  const shownKeys = selection ? sortedRows.map((row) => String(rowKey(row))) : [];
+  const pickedAll = selection ? shownKeys.length > 0 && shownKeys.every((key) => selection.selected.has(key)) : false;
+  const pickedSome = selection ? shownKeys.some((key) => selection.selected.has(key)) : false;
   const toggleAll = () => {
     if (!selection) return;
     const next = new Set(selection.selected);

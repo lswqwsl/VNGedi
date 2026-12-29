@@ -11,17 +11,38 @@ import { keyLabel } from '../pickle/tree';
  * further in the game keeps the edited value too.
  */
 
-const attr = (node: PNode | undefined, name: string): PNode | undefined =>
-  node?.kind === 'object' && node.state?.kind === 'dict'
-    ? node.state.entries.find(([k]) => k.kind === 'leaf' && k.value === name)?.[1]
+const stateDict = (node: PNode | undefined): PNode | undefined => {
+  if (node?.kind !== 'object') return undefined;
+  if (node.state?.kind === 'dict') return node.state;
+  if (node.state?.kind === 'tuple' && node.state.items[0]?.kind === 'dict') return node.state.items[0];
+  return undefined;
+};
+
+const attr = (node: PNode | undefined, name: string): PNode | undefined => {
+  const dict = stateDict(node);
+  return dict?.kind === 'dict'
+    ? dict.entries.find(([k]) => k.kind === 'leaf' && k.value === name)?.[1]
     : undefined;
+};
+
+/** Exact leaf key equality so integer `1` never collides with string `'1'`, nor distinct `bytes` keys. */
+function sameKey(a: PNode, b: PNode): boolean {
+  if (a.kind === 'leaf' && b.kind === 'leaf') {
+    if (a.type !== b.type || Boolean(a.byteString) !== Boolean(b.byteString)) return false;
+    return Object.is(a.value, b.value);
+  }
+  return keyLabel(a) === keyLabel(b);
+}
 
 /** Items of a list, whether a plain list or a list subclass (RevertableList in Ren'Py 6). */
 const listItems = (node: PNode | undefined): PNode[] | undefined =>
   node?.kind === 'list' || node?.kind === 'tuple' ? node.items : node?.kind === 'object' ? node.items : undefined;
 
-const entryValue = (dict: PNode | undefined, key: string): PNode | undefined =>
-  dict?.kind === 'dict' ? dict.entries.find(([k]) => keyLabel(k) === key)?.[1] : undefined;
+const entryValue = (dict: PNode | undefined, key: PNode | string): PNode | undefined => {
+  if (dict?.kind !== 'dict') return undefined;
+  if (typeof key === 'string') return dict.entries.find(([k]) => k.kind === 'leaf' && k.type === 'str' && k.value === key)?.[1];
+  return dict.entries.find(([k]) => sameKey(k, key))?.[1];
+};
 
 /** The Rollback objects of the save's RollbackLog. */
 export function rollbackEntries(log: PNode): PObject[] {
@@ -46,7 +67,8 @@ export function recordedVariable(entries: PObject[], rootKey: string): PNode[] {
 /** Recorded values of `leaf`, held by `parent` (an object, or a dict/list subclass), in object snapshots. */
 export function recordedMember(entries: PObject[], parent: PObject, leaf: PLeaf): PNode[] {
   // Where the parent holds the leaf: an attribute, a dict entry or a list item.
-  const attribute = parent.state?.kind === 'dict' ? parent.state.entries.find(([, v]) => v === leaf)?.[0] : undefined;
+  const dict = stateDict(parent);
+  const attribute = dict?.kind === 'dict' ? dict.entries.find(([, v]) => v === leaf)?.[0] : undefined;
   const dictKey = attribute ? undefined : parent.entries.find(([, v]) => v === leaf)?.[0];
   const listIndex = attribute || dictKey ? -1 : parent.items.indexOf(leaf);
   if (!attribute && !dictKey && listIndex < 0) return [];
@@ -59,16 +81,16 @@ export function recordedMember(entries: PObject[], parent: PObject, leaf: PLeaf)
       const snapshot = pair[1];
       if (attribute) {
         // RevertableObject: a copy of __dict__.
-        const value = entryValue(snapshot, keyLabel(attribute));
+        const value = entryValue(snapshot, attribute);
         if (value) found.push(value);
       } else if (dictKey) {
         // RevertableDict: [(key, value), ...].
         for (const item of listItems(snapshot) ?? []) {
           const kv = listItems(item);
-          if (kv?.length === 2 && keyLabel(kv[0]) === keyLabel(dictKey)) found.push(kv[1]);
+          if (kv?.length === 2 && sameKey(kv[0], dictKey)) found.push(kv[1]);
         }
       } else {
-        // RevertableList: a copy of the list (or a compressed form, left alone).
+        // RevertableList: a copy of the list (only update when length matches so shifted items aren't corrupted).
         const items = listItems(snapshot);
         if (items && items.length === parent.items.length) found.push(items[listIndex]);
       }
@@ -77,7 +99,9 @@ export function recordedMember(entries: PObject[], parent: PObject, leaf: PLeaf)
   return found;
 }
 
-/** Leaves among `nodes` that can take the same kind of value as `leaf`. */
+/** Leaves among `nodes` that can take the same kind of value (or were `None` when recorded) as `leaf`. */
 export const sameKindLeaves = (nodes: PNode[], leaf: PLeaf): PLeaf[] =>
-  nodes.filter((n): n is PLeaf => n.kind === 'leaf' && n.type === leaf.type && !n.readOnly && n !== leaf);
+  nodes.filter(
+    (n): n is PLeaf => n.kind === 'leaf' && !n.readOnly && n !== leaf && (n.type === leaf.type || n.type === 'none' || leaf.type === 'none'),
+  );
 

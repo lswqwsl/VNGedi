@@ -27,6 +27,8 @@ export interface ContentType {
    * write by the game itself can be told apart from our own (see useExternalChange).
    */
   fileStamp?: string;
+  /** Incremented on every open or reload so pages discard stale references even for the same path. */
+  loadVersion?: number;
   /** Other files of this game that can be opened from here (Ren'Py's persistent). */
   related?: RelatedFile[];
 }

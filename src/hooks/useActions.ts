@@ -24,6 +24,12 @@ const successNotify = (text: string) => toast.success(text, { ...toastOptions, a
 const errorNotify = (text: string) => toast.error(text, { ...toastOptions, autoClose: 4000 });
 const warningNotify = (text: string) => toast.warn(text, { ...toastOptions, autoClose: 4000 });
 
+/** Monotonic generation counter to drop stale async open/reload results. */
+let activeLoadId = 0;
+/** Paths currently being written by `useSave`, so `useExternalChange` ignores our own writes. */
+const inFlightSaves = new Set<string>();
+export const isSaveInFlight = (filePath: string | undefined): boolean => !!filePath && inFlightSaves.has(filePath);
+
 /**
  * Whether a newly opened save is of the same game as the one before it, close
  * enough to compare against ("Different from old save", "Old"/"GAP" columns):
@@ -150,8 +156,11 @@ async function readAskingPassword(format: SaveFormat, filePath: string) {
  * one), so the loaded data can serve as both the editable save and the origin.
  */
 async function readSave(format: SaveFormat, filePath: string) {
+  // Stat BEFORE reading so a write happening while we read is detected on the next poll
+  // instead of silently masked by pairing stale contents with the newer stamp.
+  const stamp = await fileStamp(filePath);
   const { data, meta } = await readAskingPassword(format, filePath);
-  return { saveData: data, originSaveData: data, saveMeta: meta, dirty: false };
+  return { saveData: data, originSaveData: data, saveMeta: meta, dirty: false, fileStamp: stamp ?? undefined };
 }
 
 /** Asks before throwing away unsaved edits; true when it's fine to continue. */
@@ -171,15 +180,19 @@ export const useOpenPath = () => {
 
   return useCallback(async (filePath: string, { alreadyConfirmed = false } = {}) => {
     if (!alreadyConfirmed && !(await confirmDiscard(content.dirty, '打开其他文件'))) return;
+    const loadId = ++activeLoadId;
     try {
       const format = await formatFor(filePath);
+      if (loadId !== activeLoadId) return;
       const loaded = await readSave(format, filePath);
-      const stamp = await fileStamp(filePath);
+      if (loadId !== activeLoadId) return;
       const { database, warnings } = await format.loadDatabase(filePath);
+      if (loadId !== activeLoadId) return;
       warnings.forEach(warningNotify);
       // A file of the same game worth opening from here (a Ren'Py gallery's
       // unlocks live in "persistent"); a failed lookup just leaves it out.
       const related = format.related ? await format.related(filePath).catch(() => []) : [];
+      if (loadId !== activeLoadId) return;
 
       let gameName = format.gameName(filePath);
       if (!gameName) {
@@ -202,12 +215,12 @@ export const useOpenPath = () => {
         filePath,
         fileName: fileNameFromPath(filePath),
         gameName,
-        fileStamp: stamp ?? undefined,
+        loadVersion: (prev.loadVersion ?? 0) + 1,
         undo: [],
         redo: [],
       }));
     } catch (error) {
-      errorNotify(`处理文件时出错！\n${error}`);
+      if (loadId === activeLoadId) errorNotify(`处理文件时出错！\n${error}`);
     }
   }, [content.dirty, setContent]);
 };
@@ -229,22 +242,39 @@ export const useFileUpload = () => {
 /**
  * Reads the open file again and swaps it in without asking about unsaved edits —
  * the caller has already decided (the game rewrote the file, or the user said so).
+ * Returns true if the reloaded state was actually applied.
  */
 export const useReloadFromDisk = () => {
   const { setContent } = useContent();
 
   return useCallback(
-    async (filePath: string, format: SaveFormat) => {
+    async (
+      filePath: string,
+      format: SaveFormat,
+      { onlyIfClean = false, isCurrent }: { onlyIfClean?: boolean; isCurrent?: () => { sameFile: boolean; dirty: boolean } } = {},
+    ): Promise<boolean> => {
+      // Snapshot the active user load ID instead of bumping it, so a background
+      // auto-reload never cancels an in-flight `useOpenPath` for another file.
+      const loadId = activeLoadId;
       const loaded = await readSave(format, filePath);
-      const stamp = await fileStamp(filePath);
-      setContent((prev) => ({
-        ...prev,
-        ...loaded,
-        oldSaveData: prev.originSaveData,
-        fileStamp: stamp ?? undefined,
-        undo: [],
-        redo: [],
-      }));
+      if (loadId !== activeLoadId) return false;
+      if (isCurrent) {
+        const snap = isCurrent();
+        if (!snap.sameFile || (onlyIfClean && snap.dirty)) return false;
+      }
+      setContent((prev) => {
+        if (prev.filePath !== filePath) return prev;
+        if (onlyIfClean && prev.dirty) return prev;
+        return {
+          ...prev,
+          ...loaded,
+          oldSaveData: prev.originSaveData,
+          loadVersion: (prev.loadVersion ?? 0) + 1,
+          undo: [],
+          redo: [],
+        };
+      });
+      return true;
     },
     [setContent],
   );
@@ -254,22 +284,27 @@ export const useReload = () => {
   const { content, setContent } = useContent();
 
   return useCallback(async () => {
-    if (!content.filePath) return;
+    const filePath = content.filePath;
+    if (!filePath) return;
     if (!(await confirmDiscard(content.dirty, '重新载入'))) return;
+    const loadId = ++activeLoadId;
     try {
-      const loaded = await readSave(content.format ?? (await formatFor(content.filePath)), content.filePath);
-      const stamp = await fileStamp(content.filePath);
-      setContent((prev) => ({
-        ...prev,
-        ...loaded,
-        oldSaveData: prev.originSaveData,
-        fileStamp: stamp ?? undefined,
-        undo: [],
-        redo: [],
-      }));
+      const loaded = await readSave(content.format ?? (await formatFor(filePath)), filePath);
+      if (loadId !== activeLoadId) return;
+      setContent((prev) => {
+        if (prev.filePath !== filePath) return prev;
+        return {
+          ...prev,
+          ...loaded,
+          oldSaveData: prev.originSaveData,
+          loadVersion: (prev.loadVersion ?? 0) + 1,
+          undo: [],
+          redo: [],
+        };
+      });
       successNotify('文件已重新载入！');
     } catch (error) {
-      errorNotify(`重新载入存档时出错！\n${error}`);
+      if (loadId === activeLoadId) errorNotify(`重新载入存档时出错！\n${error}`);
     }
   }, [content.filePath, content.format, content.dirty, setContent]);
 };
@@ -280,6 +315,8 @@ export const useSave = () => {
   return useCallback(async () => {
     const { filePath, format, saveData, saveMeta } = content;
     if (!filePath || !format || !saveData) return;
+    if (inFlightSaves.has(filePath)) return;
+    inFlightSaves.add(filePath);
     try {
       // The game may have saved the same file while this one was open; writing
       // now would throw its progress away, so say so once, plainly.
@@ -293,20 +330,32 @@ export const useSave = () => {
       }
       // The copy is made before the write, so even a half-written file can be recovered.
       const backup = await backupBeforeWrite(filePath);
+      if (backup.failed) {
+        const proceed = await confirm(
+          `保存前无法备份原文件（${backup.failed}${backup.error ? `：${backup.error}` : ''}）。仍要直接覆盖原存档吗？`,
+          { title: '备份失败', kind: 'warning', okLabel: '仍要覆盖', cancelLabel: '取消' },
+        );
+        if (!proceed) return;
+      }
       await format.write(filePath, { data: saveData, meta: saveMeta });
       const stamp = await fileStamp(filePath);
       // The written data is the new baseline; edits made while writing stay unsaved.
-      setContent((prev) => ({
-        ...prev,
-        originSaveData: saveData,
-        fileStamp: stamp ?? prev.fileStamp,
-        dirty: prev.saveData !== saveData,
-      }));
+      // Only update state if the same file is still open.
+      setContent((prev) => {
+        if (prev.filePath !== filePath) return prev;
+        return {
+          ...prev,
+          originSaveData: saveData,
+          fileStamp: stamp ?? prev.fileStamp,
+          dirty: prev.saveData !== saveData,
+        };
+      });
       const copy = backup.created[0] ? `（${fileNameFromPath(backup.created[0])} 是覆盖前的原文件）` : '';
       successNotify(`文件已保存！${copy}`);
-      if (backup.failed) warningNotify(`文件已保存，但无法备份原文件：${backup.failed}`);
     } catch (error) {
       errorNotify(`保存文件时出错！\n${error}`);
+    } finally {
+      inFlightSaves.delete(filePath);
     }
   }, [content, setContent]);
 };

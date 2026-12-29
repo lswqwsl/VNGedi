@@ -13,12 +13,23 @@ const countOf = (node: JNode) => {
   return container.k === 'object' ? container.members.length : container.k === 'array' ? container.items.length : 0;
 };
 
+const escapeSeg = (s: Step) => String(s).replace(/%/g, '%25').replace(/\//g, '%2F');
+
 function toTreeNode(node: JNode, ref: Ref, key: string): TreeNode {
-  const base = { id: ref.join('/'), key, ref };
+  const base = { id: ref.map(escapeSeg).join('/'), key, ref };
   switch (node.k) {
-    case 'number':
-      if (node.tag === 'int') return { ...base, type: 'Integer', value: node.value, editable: 'number', integer: true, hasChildren: false };
+    case 'number': {
+      if (node.tag === 'int') {
+        if (!Number.isSafeInteger(node.value)) {
+          return { ...base, type: 'Integer', value: node.value, summary: '超出安全整数范围（只读）', hasChildren: false };
+        }
+        return { ...base, type: 'Integer', value: node.value, editable: 'number', integer: true, hasChildren: false };
+      }
+      if (!Number.isFinite(node.value)) {
+        return { ...base, type: 'Number', value: String(node.value), hasChildren: false };
+      }
       return { ...base, type: node.tag === 'float' ? 'Float' : node.tag === 'double' ? 'Double' : 'Number', value: node.value, editable: 'number', hasChildren: false };
+    }
     case 'boolean':
       return { ...base, type: 'Boolean', value: node.value, editable: 'boolean', hasChildren: false };
     case 'null':

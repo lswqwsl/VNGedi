@@ -34,7 +34,8 @@ const wolfEditor: SaveEditor<WolfSave> = {
   setVariable: (save, id, value) => {
     const node = normalVariables(save)[id];
     if (!node) throw new Error(`这个存档里没有变量 ${id}`);
-    return setWolfValue(save, node, Number(value));
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`变量 ${id} 只接受整数`);
+    return setWolfValue(save, node, value);
   },
   firstVariableId: 0,
   integerVariables: true,

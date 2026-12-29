@@ -98,7 +98,15 @@ const BatchValueBar: React.FC<BatchValueBarProps> = ({ nodes, itemName = '行', 
   const tooManyKinds = kinds.length > 1;
   const nothingWritable = writable === 0;
 
-  const numeric = (text: string) => (kind === 'number' ? NUMBER.test(text.trim()) : INTEGER.test(text.trim()));
+  const requireInteger = kind === 'number' && nodes.some((n) => n.editable === 'number' && n.integer);
+  const numeric = (text: string) => {
+    const trimmed = text.trim();
+    if (!(requireInteger ? INTEGER : NUMBER).test(trimmed)) return false;
+    const num = Number(trimmed);
+    if (!Number.isFinite(num)) return false;
+    if (requireInteger && !Number.isSafeInteger(num)) return false;
+    return true;
+  };
   const valid = kind === 'string' ? draft !== '' : draft.trim() !== '' && numeric(draft);
 
   const applyText = () => {

@@ -27,6 +27,7 @@ export type PasswordAnswer = { password: string } | { extra: true } | null;
 const EXTRA = '\0extra';
 
 interface Open {
+  id: number;
   title: string;
   body: string;
   okLabel: string;
@@ -39,6 +40,7 @@ interface Open {
   resolve: (ok: boolean, value?: string) => void;
 }
 
+let nextId = 1;
 let current: Open | null = null;
 const queue: Open[] = [];
 const listeners = new Set<() => void>();
@@ -47,7 +49,7 @@ const emit = () => listeners.forEach((listener) => listener());
 /** Shows the dialog (after any already open); resolves true for OK, false for cancel/Esc. */
 export function showNotesDialog(dialog: NotesDialog): Promise<boolean> {
   return new Promise((resolve) => {
-    const open: Open = { ...dialog, resolve };
+    const open: Open = { id: nextId++, ...dialog, resolve };
     if (current) queue.push(open);
     else current = open;
     emit();
@@ -58,6 +60,7 @@ export function showNotesDialog(dialog: NotesDialog): Promise<boolean> {
 export function askPassword({ message, extraLabel, ...dialog }: PasswordDialog): Promise<PasswordAnswer> {
   return new Promise((resolve) => {
     const open: Open = {
+      id: nextId++,
       ...dialog,
       body: '',
       input: { message, extraLabel },
@@ -86,7 +89,7 @@ export const chooseExtra = () => closeNotesDialog(true, EXTRA);
  * `signal` aborts when the user stops it.
  */
 export function showProgress(title: string, stopLabel: string, message: string) {
-  let open: Open = { title, body: '', okLabel: '', cancelLabel: stopLabel, progress: { message }, resolve: () => abort.abort() };
+  let open: Open = { id: nextId++, title, body: '', okLabel: '', cancelLabel: stopLabel, progress: { message }, resolve: () => abort.abort() };
   const abort = new AbortController();
   open.resolve = () => abort.abort();
   if (current) queue.push(open);

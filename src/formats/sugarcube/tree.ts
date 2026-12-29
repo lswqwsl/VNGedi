@@ -35,9 +35,11 @@ function childEntries(value: any, path: Path): [string, Path][] {
   return [];
 }
 
+const escapeSeg = (s: string | number) => String(s).replace(/%/g, '%25').replace(/\//g, '%2F');
+
 function node(save: SugarCubeSave, key: string, path: Path, readOnly: boolean): TreeNode {
   const value = getIn(save, path);
-  const base = { id: path.map(String).join('/'), key, ref: { path, readOnly } satisfies Ref };
+  const base = { id: path.map(escapeSeg).join('/'), key, ref: { path, readOnly } satisfies Ref };
   const edit = <E extends TreeNode['editable']>(kind: E) => (readOnly ? undefined : kind);
 
   if (value === null || value === undefined) return { ...base, type: 'null', value: null, hasChildren: false };
@@ -95,6 +97,9 @@ export const sugarcubeTree: SaveTree<SugarCubeSave> = {
     // Same JSON type only: never replace an object/array or null with a primitive.
     if (old === null || typeof old === 'object' || typeof old !== typeof value) {
       throw new Error(`无法把 ${path.join('.')}（${old === null ? 'null' : typeof old}）设为 ${JSON.stringify(value)}`);
+    }
+    if (typeof value === 'number' && !Number.isFinite(value)) {
+      throw new Error(`无法把 ${path.join('.')} 设为非有限数值（${value}）`);
     }
     return setIn(save, path, value);
   },

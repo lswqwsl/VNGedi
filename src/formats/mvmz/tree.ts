@@ -6,10 +6,12 @@ const getIn = (obj: any, path: Path): any => path.reduce((value, key) => value?.
 
 const segment = (key: string | number) => (typeof key === 'number' ? `[${key}]` : key);
 
+const escapeSeg = (s: string | number) => String(s).replace(/%/g, '%25').replace(/\//g, '%2F');
+
 function node(save: MvMzSave, path: Path): TreeNode {
   const key = path[path.length - 1];
   const value = getIn(save, path);
-  const base = { id: path.map(String).join('/'), key: segment(key), ref: path };
+  const base = { id: path.map(escapeSeg).join('/'), key: segment(key), ref: path };
 
   if (value === null || value === undefined) return { ...base, type: 'null', value: null, hasChildren: false };
   if (typeof value === 'number') return { ...base, type: 'Number', value, editable: 'number', hasChildren: false };
@@ -44,6 +46,9 @@ export const mvmzTree: SaveTree<MvMzSave> = {
     // Same JSON type only: never replace an object/array or null with a primitive.
     if (old === null || typeof old === 'object' || typeof old !== typeof value) {
       throw new Error(`无法把 ${path.join('.')}（${old === null ? 'null' : typeof old}）设为 ${JSON.stringify(value)}`);
+    }
+    if (typeof value === 'number' && !Number.isFinite(value)) {
+      throw new Error(`无法把 ${path.join('.')} 设为非有限数值（${value}）`);
     }
     return setIn(save, path, value);
   },

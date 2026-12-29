@@ -1,5 +1,5 @@
+import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
-import { exists, open as openFile, readDir, readFile, readTextFile, SeekMode, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
 
 export interface FileFilter {
   name: string;
@@ -21,40 +21,48 @@ export async function selectFolder(): Promise<string | null> {
 /** The names of the entries in a folder (empty when it can't be read). */
 export async function listDir(folder: string): Promise<{ name: string; isDirectory: boolean }[]> {
   try {
-    return (await readDir(folder)).map(({ name, isDirectory }) => ({ name, isDirectory }));
+    return await invoke<{ name: string; isDirectory: boolean }[]>('fs_read_dir', { path: folder });
   } catch {
     return [];
   }
 }
 
-export const readText = (filePath: string): Promise<string> => readTextFile(filePath);
+export const readText = (filePath: string): Promise<string> =>
+  invoke<string>('fs_read_text_file', { path: filePath });
 
 /** Writes text to a file. Throws on failure so callers can report it. */
-export const writeText = (filePath: string, content: string): Promise<void> => writeTextFile(filePath, content);
+export const writeText = (filePath: string, content: string): Promise<void> =>
+  invoke<void>('fs_write_text_file', { path: filePath, content });
 
-export const readBinary = (filePath: string): Promise<Uint8Array> => readFile(filePath);
+export const readBinary = async (filePath: string): Promise<Uint8Array> =>
+  new Uint8Array(await invoke<ArrayBuffer>('fs_read_file', { path: filePath }));
 
 /** Writes bytes to a file. Throws on failure so callers can report it. */
-export const writeBinary = (filePath: string, content: Uint8Array): Promise<void> => writeFile(filePath, content);
+export const writeBinary = (filePath: string, content: Uint8Array): Promise<void> =>
+  invoke<void>('fs_write_file', content, {
+    headers: { path: encodeURIComponent(filePath) },
+  });
 
-export const fileExists = (filePath: string): Promise<boolean> => exists(filePath);
+export interface BackupResult {
+  created: string[];
+  failed: string | null;
+  error?: string | null;
+}
+
+/** Atomically backs up `filePath` to `<filePath>.bak` and (once) `<filePath>.original.bak`. */
+export const backupFile = (filePath: string): Promise<BackupResult> =>
+  invoke<BackupResult>('fs_backup_file', { path: filePath });
+
+export const fileExists = (filePath: string): Promise<boolean> =>
+  invoke<boolean>('fs_exists', { path: filePath });
 
 /**
  * Opens a file for random-access reads (e.g. pulling a few entries out of a
  * large archive without loading it). Call `close` when done.
  */
 export async function openRandomAccess(filePath: string) {
-  const file = await openFile(filePath, { read: true });
-  const readAt = async (offset: number, length: number): Promise<Uint8Array> => {
-    await file.seek(offset, SeekMode.Start);
-    const buffer = new Uint8Array(length);
-    let filled = 0;
-    while (filled < length) {
-      const read = await file.read(buffer.subarray(filled));
-      if (read === null || read === 0) break;
-      filled += read;
-    }
-    return buffer.subarray(0, filled);
-  };
-  return { readAt, close: () => file.close() };
+  const id = await invoke<number>('fs_open_random', { path: filePath });
+  const readAt = async (offset: number, length: number): Promise<Uint8Array> =>
+    new Uint8Array(await invoke<ArrayBuffer>('fs_read_at', { id, offset, length }));
+  return { readAt, close: () => invoke<void>('fs_close_random', { id }) };
 }

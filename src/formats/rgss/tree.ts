@@ -72,7 +72,13 @@ function describe(value: MValue): Pick<TreeNode, 'type' | 'summary' | 'value' | 
       const n = toNumber(value)!;
       return Number.isFinite(n) ? { type: 'Float', value: n, editable: 'number' } : { type: 'Float', value: value.text };
     }
-    case 'bignum': return { type: 'Integer', value: toNumber(value)!, editable: 'number', integer: true };
+    case 'bignum': {
+      const n = toNumber(value);
+      if (n === undefined || !Number.isSafeInteger(n)) {
+        return { type: 'Integer', value: String(toDisplayValue(value)), summary: '超出安全整数范围（只读）' };
+      }
+      return { type: 'Integer', value: n, editable: 'number', integer: true };
+    }
     case 'string': {
       const text = decodeString(value) ?? '';
       return encodingOf(value) === 'other'
@@ -120,7 +126,9 @@ function toMarshal(old: MValue, value: TreeValue): MValue {
   const editable = describe(old).editable;
   if (typeof value === 'boolean' && editable === 'boolean') return value;
   if (typeof value === 'number' && editable === 'number') {
+    if (!Number.isFinite(value)) throw new Error(`无法把 ${describe(old).type} 设为 ${value}`);
     if (isNode(old, 'float')) return { kind: 'float', text: String(value) };
+    if (!Number.isSafeInteger(value)) throw new Error(`无法把 ${describe(old).type} 设为非安全整数 ${value}`);
     return value;
   }
   if (typeof value === 'string' && editable === 'string' && isNode(old, 'string')) {

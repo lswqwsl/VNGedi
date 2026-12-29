@@ -154,11 +154,16 @@ function checkRange(key: string, n: number, label: string) {
 function withValue(chunk: Chunk, element: number | null, value: TreeValue): Chunk {
   const old = chunk.value;
   if (old.t === 'vec' && element !== null) {
-    const n = typeof value === 'boolean' ? Number(value) : value;
-    if (typeof n !== 'number') throw new Error(`${chunk.name} 只接受数字`);
-    checkRange(rangeKey(old, true), n, `${chunk.name}[${element + 1}]`);
+    if (old.kind === 'bool') {
+      if (typeof value !== 'boolean' && value !== 0 && value !== 1) throw new Error(`${chunk.name} 只接受开关值`);
+      const values = [...old.values];
+      values[element] = Number(value);
+      return { ...chunk, value: { ...old, values } };
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`${chunk.name} 只接受数字`);
+    checkRange(rangeKey(old, true), value, `${chunk.name}[${element + 1}]`);
     const values = [...old.values];
-    values[element] = n;
+    values[element] = value;
     return { ...chunk, value: { ...old, values } };
   }
   if (chunk.type === 'Count') throw new Error(`${chunk.name} 是长度字段，不可编辑`);

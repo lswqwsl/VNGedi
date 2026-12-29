@@ -119,26 +119,60 @@ const Input = styled.input`
 /** Renders the dialogs requested with showNotesDialog(). Mount once inside the ThemeProvider. */
 const DialogHost: React.FC = () => {
   const dialog = useSyncExternalStore(subscribeNotesDialog, currentNotesDialog);
+  const boxRef = useRef<HTMLDivElement>(null);
   const okButton = useRef<HTMLButtonElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
   const [text, setText] = useState('');
 
+  // Identity changes only when a different dialog opens/closes — NOT on progress text updates.
+  const dialogId = dialog?.id ?? null;
+  const dialogKind = dialog ? (dialog.input ? 'input' : dialog.progress ? 'progress' : 'notes') : null;
+
   useEffect(() => {
-    if (!dialog) return;
+    if (dialogId === null || !dialogKind) {
+      const prev = lastFocusedRef.current;
+      lastFocusedRef.current = null;
+      if (prev && prev.isConnected) prev.focus();
+      return;
+    }
+    if (!lastFocusedRef.current && document.activeElement instanceof HTMLElement) {
+      lastFocusedRef.current = document.activeElement;
+    }
     setText('');
-    (dialog.input ? inputRef.current : dialog.progress ? cancelButton.current : okButton.current)?.focus();
+    (dialogKind === 'input' ? inputRef.current : dialogKind === 'progress' ? cancelButton.current : okButton.current)?.focus();
+
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeNotesDialog(false);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeNotesDialog(false);
+        return;
+      }
+      if (event.key === 'Tab' && boxRef.current) {
+        const focusables = boxRef.current.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [dialog]);
+  }, [dialogId, dialogKind]);
 
   if (!dialog) return null;
   return (
     <Overlay>
-      <Box role="dialog" aria-modal="true" aria-labelledby="notes-dialog-title">
+      <Box ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="notes-dialog-title">
         <Title id="notes-dialog-title">{dialog.title}</Title>
         {dialog.progress ? (
           <Message>{dialog.progress.message}</Message>

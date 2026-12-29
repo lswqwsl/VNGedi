@@ -30,6 +30,7 @@ export function storeView(roots: PDict): PDict {
     if (key.kind !== 'leaf' || typeof key.value !== 'string') continue;
     const path = key.value.split('.');
     if (path[0] === 'store') path.shift();
+    if (path.length === 0) continue;
     let target = view;
     for (const name of path.slice(0, -1)) {
       let next = target.entries.find(([k, v]) => (k as PLeaf).value === name && namespaces.has(v))?.[1] as PDict | undefined;
@@ -40,7 +41,13 @@ export function storeView(roots: PDict): PDict {
       }
       target = next;
     }
-    target.entries.push([keyNode(path[path.length - 1]), value]);
+    const leafName = path[path.length - 1];
+    // Avoid duplicating an existing namespace entry when both `store.foo` and `store.foo.bar` exist.
+    if (namespaces.has(value) || target.entries.some(([k, v]) => (k as PLeaf).value === leafName && namespaces.has(v))) {
+      rootKeys.set(value, key.value);
+      continue;
+    }
+    target.entries.push([keyNode(leafName), value]);
     rootKeys.set(value, key.value);
   }
   storeViews.set(roots, view);

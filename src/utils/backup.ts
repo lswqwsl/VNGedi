@@ -1,4 +1,4 @@
-import { fileExists, readBinary, writeBinary } from './fileUtils';
+import { backupFile } from './fileUtils';
 
 /**
  * Copies of a save, kept next to it, so a bad edit can be undone after the
@@ -19,36 +19,26 @@ export const backupPaths = (filePath: string) => ({
 export interface BackupResult {
   /** The copies made (empty when there was nothing to copy). */
   created: string[];
-  /** A copy that couldn't be written; the save itself is untouched by this. */
+  /** A copy (or source) that couldn't be backed up; the save itself is untouched by this. */
   failed: string | null;
+  /** Optional underlying error message for diagnostics. */
+  error?: string | null;
 }
 
-/** Copies the file as it is on disk now, before it's overwritten. */
+/** Copies the file as it is on disk now, before it's overwritten (atomically on the Rust side). */
 export async function backupBeforeWrite(filePath: string): Promise<BackupResult> {
-  const created: string[] = [];
-  if (!(await fileExists(filePath))) return { created, failed: null };
-
-  let bytes: Uint8Array;
   try {
-    bytes = await readBinary(filePath);
-  } catch {
-    return { created, failed: backupPaths(filePath).previous };
+    const result = await backupFile(filePath);
+    return {
+      created: result.created,
+      failed: result.failed,
+      error: result.error ?? null,
+    };
+  } catch (error) {
+    return {
+      created: [],
+      failed: filePath,
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
-
-  const { previous, original } = backupPaths(filePath);
-  try {
-    await writeBinary(previous, bytes);
-    created.push(previous);
-  } catch {
-    return { created, failed: previous };
-  }
-  try {
-    if (!(await fileExists(original))) {
-      await writeBinary(original, bytes);
-      created.push(original);
-    }
-  } catch {
-    return { created, failed: original };
-  }
-  return { created, failed: null };
 }

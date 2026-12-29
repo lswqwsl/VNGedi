@@ -9,6 +9,7 @@ import { EditorCell } from './tableCells';
 import { useContent } from '../context/ContentContext';
 import { useSaveEditor } from '../hooks/useSaveEditor';
 import { KeyValue, TreeValue } from '../formats';
+import { toast } from 'react-toastify';
 import { CATEGORIES } from '../formats/renpy/lexicon';
 import { isPlayerSubject } from '../formats/renpy/stats';
 import { getPins, togglePin } from '../utils/pins';
@@ -135,7 +136,7 @@ const SlotIndex = styled.span`
  */
 const KeyValuesContent: React.FC = () => {
   const { content } = useContent();
-  const { format, tree, save, updateSave } = useSaveEditor();
+  const { format, tree, save, origin, updateSave } = useSaveEditor();
   const gameName = content.gameName ?? '';
   /** null: every category. */
   const [category, setCategory] = useState<string | null>(null);
@@ -161,12 +162,23 @@ const KeyValuesContent: React.FC = () => {
     [gameName],
   );
 
+  /** Original values from the loaded save, computed once per open/save instead of on every edit. */
+  const originValues = useMemo(() => {
+    if (!format?.namedVariables || !tree || !origin) return new Map<string, TreeValue | undefined>();
+    const map = new Map<string, TreeValue | undefined>();
+    for (const v of format.namedVariables(origin)) {
+      map.set(v.name, tree.valueOf(origin, v.node));
+    }
+    return map;
+  }, [format, tree, origin]);
+
+  const pinSet = useMemo(() => new Set(pins), [pins]);
+
   /** What the word list recognized, minus what is pinned (that leads the list instead). */
   const recognized = useMemo((): KeyValue[] => {
     if (!format?.keyValues || !save) return [];
-    const pinned = new Set(pins);
-    return format.keyValues(save).filter((row) => !pinned.has(row.name));
-  }, [format, save, pins]);
+    return format.keyValues(save).filter((row) => !pinSet.has(row.name));
+  }, [format, save, pinSet]);
 
   /** The pinned ones, looked up by name in this save. */
   const pinnedRows = useMemo((): KeyValue[] => {
@@ -198,17 +210,26 @@ const KeyValuesContent: React.FC = () => {
 
   /** Sets every picked row in one step (undo brings them all back together). */
   const applyToPicked = useCallback(
-    (value: TreeValue) =>
-      updateSave((current) =>
-        picked.reduce((next, row) => {
-          try {
-            return tree!.setValue(next, row.node, value);
-          } catch {
-            return next;
-          }
-        }, current),
-      ),
-    [picked, tree, updateSave],
+    (value: TreeValue) => {
+      if (!tree || !save) return;
+      let applied = 0;
+      let skipped = 0;
+      const nextSave = picked.reduce((next, row) => {
+        try {
+          const updated = tree.setValue(next, row.node, value);
+          applied++;
+          return updated;
+        } catch {
+          skipped++;
+          return next;
+        }
+      }, save);
+      if (applied > 0) updateSave(() => nextSave);
+      if (skipped > 0) {
+        toast.info(`已修改 ${applied} 项，跳过 ${skipped} 项（只读或类型不匹配）。`, { position: 'bottom-right', autoClose: 3000 });
+      }
+    },
+    [picked, save, tree, updateSave],
   );
 
   const columns = useMemo((): Column<KeyValue>[] => {
@@ -255,7 +276,7 @@ const KeyValuesContent: React.FC = () => {
       value: (row) => row.name,
       render: (row) => (
         <NameCell>
-          <PinButton name={row.name} pinned={pins.includes(row.name)} onToggle={() => onPin(row.name)} />
+          <PinButton name={row.name} pinned={pinSet.has(row.name)} onToggle={() => onPin(row.name)} />
           <RawName title={row.name}>{row.name}</RawName>
         </NameCell>
       ),
@@ -271,31 +292,38 @@ const KeyValuesContent: React.FC = () => {
         if (row.slots && row.slots.length > 1) {
           return (
             <SlotBoxes role="group" aria-label={`${label} 在存档里存成一串 ${row.slots.length} 个数，每格一个输入框`}>
-              {row.slots.map((slot) => (
-                <SlotBox key={slot.index} title={slot.name}>
-                  <SlotIndex aria-hidden="true">[{slot.index}]</SlotIndex>
-                  <ValueInput
-                    value={slot.node.value as number | string}
-                    mode={slot.node.editable === 'string' ? 'text' : 'number'}
-                    integer={slot.node.integer}
-                    changed={false}
-                    label={`${label}（${slot.name}）`}
-                    onCommit={(next) => onCommit(slot.node, next)}
-                  />
-                </SlotBox>
-              ))}
+              {row.slots.map((slot) => {
+                const orig = originValues.get(slot.name);
+                const slotChanged = orig !== undefined && slot.node.value !== orig;
+                return (
+                  <SlotBox key={slot.index} title={slot.name}>
+                    <SlotIndex aria-hidden="true">[{slot.index}]</SlotIndex>
+                    <ValueInput
+                      value={slot.node.value as number | string}
+                      mode={slot.node.editable === 'string' ? 'text' : 'number'}
+                      integer={slot.node.integer}
+                      changed={slotChanged}
+                      label={`${label}（${slot.name}）`}
+                      onCommit={(next) => onCommit(slot.node, next)}
+                    />
+                  </SlotBox>
+                );
+              })}
             </SlotBoxes>
           );
         }
         const node = row.node;
-        const original = node.value === null ? 'None' : String(node.value);
+        const orig = originValues.get(row.name);
+        const changed = orig !== undefined && node.value !== orig;
+        const revert = changed ? () => onCommit(node, orig as TreeValue) : undefined;
+        const original = orig !== undefined ? (orig === null ? 'None' : String(orig)) : node.value === null ? 'None' : String(node.value);
         if (node.editable === 'boolean') {
           return (
-            <EditorCell label={`${label} 的数值`} original={original}>
+            <EditorCell label={`${label} 的数值`} original={original} onRevert={revert}>
               <SwitchInput
                 type="checkbox"
                 checked={node.value === true}
-                $changed={false}
+                $changed={changed}
                 aria-label={`${label}（${row.name}）的数值`}
                 onChange={() => onCommit(node, node.value !== true)}
               />
@@ -304,12 +332,12 @@ const KeyValuesContent: React.FC = () => {
         }
         if (node.editable === 'number' || node.editable === 'string') {
           return (
-            <EditorCell label={`${label} 的数值`} original={original}>
+            <EditorCell label={`${label} 的数值`} original={original} onRevert={revert}>
               <ValueInput
                 value={node.value as number | string}
                 mode={node.editable === 'number' ? 'number' : 'text'}
                 integer={node.integer}
-                changed={false}
+                changed={changed}
                 label={`${label}（${row.name}）的数值`}
                 onCommit={(next) => onCommit(node, next)}
               />
@@ -320,7 +348,21 @@ const KeyValuesContent: React.FC = () => {
       },
     },
     ];
-  }, [onCommit, onPin, pins]);
+  }, [onCommit, onPin, pinSet, originValues]);
+
+  const isRowChanged = useCallback(
+    (row: KeyValue) => {
+      if (row.slots && row.slots.length > 1) {
+        return row.slots.some((slot) => {
+          const orig = originValues.get(slot.name);
+          return orig !== undefined && slot.node.value !== orig;
+        });
+      }
+      const orig = originValues.get(row.name);
+      return orig !== undefined && row.node.value !== orig;
+    },
+    [originValues],
+  );
 
   const chips = CATEGORIES.filter((info) => counts.has(info.id));
 
@@ -385,6 +427,7 @@ const KeyValuesContent: React.FC = () => {
         rowKey={(row) => row.name}
         initialSort={{ key: 'subject', direction: 'asc' }}
         itemName="数值"
+        rowChanged={isRowChanged}
         selection={{ selected, onChange: setSelected }}
       />
     </>

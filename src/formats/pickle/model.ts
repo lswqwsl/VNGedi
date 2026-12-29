@@ -79,12 +79,10 @@ export interface ParsedPickle {
   ops: Op[];
   protocol: number;
   root: PNode;
-  /** Literal op index -> memo slot it was stored in (by the PUT/MEMOIZE right after it). */
-  memoOfSite: Map<number, number>;
-  /** Memo slot -> index of the PUT/MEMOIZE op that stored it. */
-  putOfMemo: Map<number, number>;
-  /** Memo slots read back by a GET somewhere. */
-  gotMemos: Set<number>;
+  /** Literal op index -> all consecutive PUT/MEMOIZE op indices directly after it. */
+  putsOfSite: Map<number, number[]>;
+  /** Exact PUT/MEMOIZE op indices whose value was later read by a GET op before being overwritten. */
+  gotPuts: Set<number>;
 }
 
 const MARK = Symbol('mark');
@@ -110,17 +108,21 @@ export function decodeLong(bytes: Uint8Array): number | bigint {
 }
 
 function parseIntText(text: string): number | bigint {
-  const n = BigInt(text.trim().replace(/L$/, ''));
-  return n >= BigInt(Number.MIN_SAFE_INTEGER) && n <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(n) : n;
+  try {
+    const n = BigInt(text.trim().replace(/L$/, ''));
+    return n >= BigInt(Number.MIN_SAFE_INTEGER) && n <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(n) : n;
+  } catch {
+    throw new Error(`无效的 Pickle 整数：${text}`);
+  }
 }
 
 export function parsePickle(bytes: Uint8Array): ParsedPickle {
   const ops = parseOps(bytes);
   const stack: StackItem[] = [];
   const memo = new Map<number, PNode>();
-  const memoOfSite = new Map<number, number>();
+  const putsOfSite = new Map<number, number[]>();
   const putOfMemo = new Map<number, number>();
-  const gotMemos = new Set<number>();
+  const gotPuts = new Set<number>();
   let lastPushed = -1; // op index of the last literal pushed (for PUT bookkeeping)
 
   const pop = (): PNode => {
@@ -157,15 +159,19 @@ export function parsePickle(bytes: Uint8Array): ParsedPickle {
   const store = (slot: number, index: number) => {
     memo.set(slot, top());
     putOfMemo.set(slot, index);
-    // A PUT/MEMOIZE right after a literal (frame breaks aside) stores that literal.
-    if (lastPushed >= 0 && isLiteral(ops[lastPushed].code) && ops.slice(lastPushed + 1, index).every((o) => o.code === OP.FRAME)) {
-      memoOfSite.set(lastPushed, slot);
+    // Track all consecutive PUT/MEMOIZE ops right after a literal (skipping FRAMEs)
+    // so multi-PUT literals and memo slot reuse stay exact on rewrite.
+    if (lastPushed >= 0 && isLiteral(ops[lastPushed].code) && ops.slice(lastPushed + 1, index).every((o) => o.code === OP.FRAME || isPutOp(o.code))) {
+      const list = putsOfSite.get(lastPushed);
+      if (list) list.push(index);
+      else putsOfSite.set(lastPushed, [index]);
     }
   };
   const get = (slot: number, index: number) => {
     const value = memo.get(slot);
     if (!value) throw new Error(`找不到 Pickle memo ${slot}`);
-    gotMemos.add(slot);
+    const putIndex = putOfMemo.get(slot);
+    if (putIndex !== undefined) gotPuts.add(putIndex);
     if (value.kind === 'leaf') leaf(index, value.type, value.value, { byteString: value.byteString, readOnly: value.readOnly });
     else stack.push(value);
   };
@@ -180,20 +186,29 @@ export function parsePickle(bytes: Uint8Array): ParsedPickle {
         break;
       case OP.STOP: {
         const root = pop();
-        return { bytes, ops, protocol: protocolOf(ops), root, memoOfSite, putOfMemo, gotMemos };
+        return { bytes, ops, protocol: protocolOf(ops), root, putsOfSite, gotPuts };
       }
       case OP.MARK:
         stack.push(MARK);
         break;
       case OP.POP:
+        if (stack.length === 0 || stack[stack.length - 1] === MARK) throw new Error('Pickle 数据栈下溢');
         stack.pop();
         break;
       case OP.POP_MARK:
         popMark();
         break;
-      case OP.DUP:
-        stack.push(top());
+      case OP.DUP: {
+        const current = top();
+        if (current.kind === 'leaf') {
+          // Both copies share the same literal op site; mark read-only so editing one cannot corrupt the other.
+          current.readOnly = true;
+          stack.push({ ...current, readOnly: true });
+        } else {
+          stack.push(current);
+        }
         break;
+      }
 
       // Literals.
       case OP.NONE:

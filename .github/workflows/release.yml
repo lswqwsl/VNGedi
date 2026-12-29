@@ -39,6 +39,7 @@ jobs:
         run: |
           npx tsc --noEmit
           npx vitest run
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
 
       - name: Generate release notes
         id: release_notes
@@ -58,15 +59,14 @@ jobs:
               ? `\n\n**Full Changelog**: https://github.com/${owner}/${repo}/compare/${previousTag}...${tag}`
               : '';
 
-            // 1) Annotated tag message wins: git tag -a vX.Y.Z --cleanup=whitespace -F notes.md
+            // Annotated tag message wins: git tag -a vX.Y.Z --cleanup=whitespace -F notes.md
             const { data: ref } = await github.rest.git.getRef({ owner, repo, ref: `tags/${tag}` });
             if (ref.object.type === 'tag') {
               const { data: tagObj } = await github.rest.git.getTag({ owner, repo, tag_sha: ref.object.sha });
               const message = tagObj.message.split('-----BEGIN PGP SIGNATURE-----')[0].trim();
               if (message && message !== tag) {
-                const releaseNotes = message + changelog;
-                core.setOutput('notes', releaseNotes);
-                return releaseNotes;
+                core.setOutput('notes', message + changelog);
+                return message + changelog;
               }
             }
 
@@ -148,6 +148,9 @@ jobs:
   update-latest-json:
     needs: release
     runs-on: ubuntu-latest
+    concurrency:
+      group: update-latest-json
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -173,7 +176,7 @@ jobs:
 
             // Find the setup.exe asset
             const setupAsset = release.data.assets.find(asset =>
-              asset.name.includes('setup.exe')
+              asset.name.endsWith('setup.exe')
             );
 
             // Find the signature file

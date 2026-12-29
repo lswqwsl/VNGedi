@@ -40,12 +40,32 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
-async function transform(data: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-  const out = new Blob([data as BlobPart]).stream().pipeThrough(stream);
-  return new Uint8Array(await new Response(out).arrayBuffer());
+const MAX_INFLATE_BYTES = 256 * 1024 * 1024;
+
+async function transform(data: Uint8Array, stream: CompressionStream | DecompressionStream, maxBytes?: number): Promise<Uint8Array> {
+  const reader = new Blob([data as BlobPart]).stream().pipeThrough(stream).getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (maxBytes !== undefined && total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new Error('解压数据超出安全上限');
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out;
 }
 
-const inflateRaw = (data: Uint8Array) => transform(data, new DecompressionStream('deflate-raw'));
+const inflateRaw = (data: Uint8Array) => transform(data, new DecompressionStream('deflate-raw'), MAX_INFLATE_BYTES);
 const deflateRaw = (data: Uint8Array) => transform(data, new CompressionStream('deflate-raw'));
 
 export function crc32(data: Uint8Array): number {
@@ -58,11 +78,12 @@ const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
 export function readZip(bytes: Uint8Array): ZipArchive {
+  if (bytes.length < 22) throw new Error('不是 zip 文件');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   // The end-of-central-directory record is at the end, before an optional comment.
   let eocd = -1;
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 0xffff); i--) {
-    if (view.getUint32(i, true) === 0x06054b50) {
+    if (view.getUint32(i, true) === 0x06054b50 && i + 22 + view.getUint16(i + 20, true) === bytes.length) {
       eocd = i;
       break;
     }
@@ -77,25 +98,33 @@ export function readZip(bytes: Uint8Array): ZipArchive {
   const entries: ZipEntry[] = [];
   let pos = directoryOffset;
   for (let n = 0; n < count; n++) {
-    if (view.getUint32(pos, true) !== 0x02014b50) throw new Error('zip 目录已损坏');
+    if (pos + 46 > bytes.length || view.getUint32(pos, true) !== 0x02014b50) throw new Error('zip 目录已损坏');
+    const flags = view.getUint16(pos + 8, true);
+    if (flags & 0x01) throw new Error('不支持加密的 zip 条目');
     const nameLength = view.getUint16(pos + 28, true);
     const extraLength = view.getUint16(pos + 30, true);
     const entryCommentLength = view.getUint16(pos + 32, true);
     const compressedSize = view.getUint32(pos + 20, true);
     const localOffset = view.getUint32(pos + 42, true);
+    if (pos + 46 + nameLength + extraLength + entryCommentLength > bytes.length) throw new Error('zip 目录已损坏');
     const nameBytes = bytes.subarray(pos + 46, pos + 46 + nameLength);
     if (compressedSize === 0xffffffff || localOffset === 0xffffffff) throw new Error('不支持 ZIP64 归档');
 
-    if (view.getUint32(localOffset, true) !== 0x04034b50) throw new Error('zip 条目已损坏');
+    if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) throw new Error('zip 条目已损坏');
     const localNameLength = view.getUint16(localOffset + 26, true);
     const localExtraLength = view.getUint16(localOffset + 28, true);
     const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    if (dataStart + compressedSize > bytes.length) throw new Error('zip 条目数据越界');
+
+    // Respect general-purpose bit 11 (UTF-8 filename flag); fall back to latin1 if unset.
+    const isUtf8 = (flags & 0x0800) !== 0;
+    const name = isUtf8 ? decoder.decode(nameBytes) : Array.from(nameBytes, (b) => String.fromCharCode(b)).join('');
 
     entries.push({
-      name: decoder.decode(nameBytes),
+      name,
       versionMadeBy: view.getUint16(pos + 4, true),
       versionNeeded: view.getUint16(pos + 6, true),
-      flags: view.getUint16(pos + 8, true),
+      flags,
       method: view.getUint16(pos + 10, true),
       time: view.getUint16(pos + 12, true),
       date: view.getUint16(pos + 14, true),
@@ -118,6 +147,7 @@ export async function entryData(entry: ZipEntry): Promise<Uint8Array> {
   if (entry.method === 0) data = entry.compressed;
   else if (entry.method === 8) data = await inflateRaw(entry.compressed);
   else throw new Error(`${entry.name} 使用了不支持的 zip 压缩方式 ${entry.method}`);
+  if (data.length !== entry.uncompressedSize) throw new Error(`zip 条目 ${entry.name} 已损坏（大小不符）`);
   if (crc32(data) !== entry.crc32) throw new Error(`zip 条目 ${entry.name} 已损坏（CRC 校验不符）`);
   return data;
 }
@@ -135,13 +165,16 @@ export async function withData(entry: ZipEntry, data: Uint8Array): Promise<ZipEn
 }
 
 export function writeZip(archive: ZipArchive): Uint8Array {
+  if (archive.entries.length > 0xffff) throw new Error('不支持写入超过 65535 个条目的 zip 文件');
   const parts: Uint8Array[] = [];
   const central: Uint8Array[] = [];
   let offset = 0;
 
   for (const entry of archive.entries) {
+    if (offset > 0xffffffff) throw new Error('zip 文件超过 4GB（不支持 ZIP64）');
     const name = encoder.encode(entry.name);
-    const flags = entry.flags & ~0x08;
+    const hasNonAscii = name.length !== entry.name.length;
+    const flags = (entry.flags & ~0x08) | (hasNonAscii ? 0x0800 : 0);
     const local = new Uint8Array(30 + name.length + entry.localExtra.length);
     const lv = new DataView(local.buffer);
     lv.setUint32(0, 0x04034b50, true);

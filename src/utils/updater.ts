@@ -30,10 +30,20 @@ export function takeWhatsNew(currentVersion: string): { version: string; body: s
   const saved = readSetting(WHATS_NEW_KEY);
   if (!saved) return null;
   try {
-    const notes = JSON.parse(saved) as { version: string; body: string };
-    if (notes.version !== currentVersion) return null;
+    const notes: unknown = JSON.parse(saved);
+    if (
+      !notes ||
+      typeof notes !== 'object' ||
+      typeof (notes as { version?: unknown }).version !== 'string' ||
+      typeof (notes as { body?: unknown }).body !== 'string'
+    ) {
+      removeSetting(WHATS_NEW_KEY);
+      return null;
+    }
+    const typed = notes as { version: string; body: string };
+    if (typed.version !== currentVersion) return null;
     removeSetting(WHATS_NEW_KEY);
-    return notes;
+    return typed;
   } catch {
     removeSetting(WHATS_NEW_KEY);
     return null;
@@ -57,25 +67,41 @@ export async function installUpdate(update: Update, dirty: boolean | undefined, 
     okLabel: '安装并重启',
     cancelLabel: '暂不',
   });
-  if (!wanted || !(await confirmDiscard(dirty, '安装更新'))) return false;
+  if (!wanted || !(await confirmDiscard(dirty, '安装更新'))) {
+    await update.close?.().catch(() => {});
+    return false;
+  }
 
-  writeSetting(WHATS_NEW_KEY, JSON.stringify({ version: update.version, body: update.body ?? '' }));
   let downloaded = 0;
   let total = 0;
-  await update.downloadAndInstall((event) => {
-    if (event.event === 'Started') {
-      total = event.data.contentLength ?? 0;
-      callbacks.onProgress?.(0, total);
-    } else if (event.event === 'Progress') {
-      downloaded += event.data.chunkLength;
-      callbacks.onProgress?.(downloaded, total || downloaded);
-    } else if (event.event === 'Finished') {
-      callbacks.onInstalling?.();
-    }
-  });
-  callbacks.onInstalling?.();
-  await relaunch();
-  return true;
+  let installingReported = false;
+  const reportInstalling = () => {
+    if (installingReported) return;
+    installingReported = true;
+    callbacks.onInstalling?.();
+  };
+
+  // Write before downloadAndInstall because Windows NSIS passive install may terminate the process before the promise resolves.
+  writeSetting(WHATS_NEW_KEY, JSON.stringify({ version: update.version, body: update.body ?? '' }));
+  try {
+    await update.downloadAndInstall((event) => {
+      if (event.event === 'Started') {
+        total = event.data.contentLength ?? 0;
+        callbacks.onProgress?.(0, total);
+      } else if (event.event === 'Progress') {
+        downloaded += event.data.chunkLength;
+        callbacks.onProgress?.(downloaded, total || downloaded);
+      } else if (event.event === 'Finished') {
+        reportInstalling();
+      }
+    });
+    reportInstalling();
+    await relaunch();
+    return true;
+  } catch (error) {
+    removeSetting(WHATS_NEW_KEY);
+    throw error;
+  }
 }
 
 export const errorMessage = (error: unknown) =>

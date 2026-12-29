@@ -19,6 +19,9 @@ export interface WolfSave {
 export function parseWolfSave(raw: Uint8Array): WolfSave {
   if (raw.length <= HEADER_SIZE + 3) throw new Error('不是 Wolf RPG Editor 存档（文件太小）');
   const plain = crypt(raw);
+  if (plain[2] !== checksum(plain)) {
+    throw new Error('Wolf RPG Editor 存档校验和不匹配（文件可能已损坏或版本不支持）');
+  }
   return { raw, plain, structure: parseWolfStructure(plain), edits: {} };
 }
 

@@ -122,7 +122,7 @@ class Reader {
         return this.long();
       case TYPE.LINK: {
         const index = this.long();
-        if (index >= this.objects.length) throw new Error(`偏移 ${start} 处的对象引用 ${index} 无效`);
+        if (index < 0 || index >= this.objects.length) throw new Error(`偏移 ${start} 处的对象引用 ${index} 无效`);
         return this.objects[index];
       }
       case TYPE.SYMBOL:
@@ -130,9 +130,11 @@ class Reader {
       case TYPE.SYMLINK:
         return this.symlink();
       case TYPE.IVAR: {
+        const isLink = this.buf[this.pos] === TYPE.LINK;
         const inner = this.value(true);
         if (inner && typeof inner === 'object' && inner.kind !== 'symbol' && inner.kind !== 'userdef') {
-          inner.ivars = this.ivars();
+          const ivars = this.ivars();
+          if (!isLink) inner.ivars = ivars;
         }
         return inner;
       }
@@ -156,8 +158,12 @@ class Reader {
         const sign = String.fromCharCode(this.byte());
         if (sign !== '+' && sign !== '-') throw new Error(`偏移 ${start} 处的大整数符号无效`);
         const words = this.long();
-        const bytes = this.buf.slice(this.pos, this.pos + words * 2);
-        this.pos += words * 2;
+        const byteLen = words * 2;
+        if (words < 0 || this.pos + byteLen > this.buf.length) {
+          throw new Error(`偏移 ${start} 处的大整数长度越界`);
+        }
+        const bytes = this.buf.slice(this.pos, this.pos + byteLen);
+        this.pos += byteLen;
         return this.register({ kind: 'bignum', sign, bytes });
       }
       case TYPE.REGEXP: {

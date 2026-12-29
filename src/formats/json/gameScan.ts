@@ -72,7 +72,7 @@ export function metadataLiterals(bytes: Uint8Array): string[] | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (view.getUint32(0, true) !== 0xfab11baf) return null;
   const [listAt, listSize, dataAt, dataSize] = [view.getInt32(8, true), view.getInt32(12, true), view.getInt32(16, true), view.getInt32(20, true)];
-  if (listAt < 0 || dataAt < 0 || listAt + listSize > bytes.length || dataAt + dataSize > bytes.length) return null;
+  if (listAt < 0 || listSize < 0 || dataAt < 0 || dataSize < 0 || listAt + listSize > bytes.length || dataAt + dataSize > bytes.length) return null;
   const decoder = new TextDecoder();
   const found: string[] = [];
   for (let at = listAt; at + 8 <= listAt + listSize; at += 8) {
@@ -113,10 +113,12 @@ const BATCH = 256;
 
 /** Tries a batch of candidate passwords against `save` (whose possible encryptions `ciphers` already recognised); the one that opens it, if any. */
 async function tryBatch(save: Uint8Array, ciphers: DetectedCipher[], batch: string[]): Promise<string | null> {
-  const fits = await Promise.all(batch.map(async (word) => (await Promise.all(ciphers.map((cipher) => cipher.fits(word)))).some(Boolean)));
+  const fitFlags = await Promise.all(
+    batch.map(async (word) => (await Promise.all(ciphers.map((cipher) => cipher.fits(word))))),
+  );
   for (let j = 0; j < batch.length; j++) {
-    if (!fits[j]) continue;
-    // A wrong password/key gets past the fast check now and then: the text must be JSON too.
+    if (!fitFlags[j].some(Boolean)) continue;
+    // Verify once with parseJsonBytes across all matching ciphers instead of pre-decrypting twice.
     try {
       await parseJsonBytes(save, { password: batch[j] });
       return batch[j];

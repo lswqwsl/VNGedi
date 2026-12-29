@@ -19,7 +19,9 @@ function tryLzString(save: string): MvMzSave | null {
 function binaryStringToBytes(save: string): Uint8Array<ArrayBuffer> {
   const compressed = new Uint8Array(save.length);
   for (let i = 0; i < save.length; i++) {
-    compressed[i] = save.charCodeAt(i) & 0xff;
+    const code = save.charCodeAt(i);
+    if (code > 0xff) throw new Error('无效的二进制存档字符串');
+    compressed[i] = code;
   }
   return compressed;
 }
@@ -60,7 +62,7 @@ export async function decodeRpgsave(save: string, preferred: SaveCodec = 'lzstri
   const order: SaveCodec[] = preferred === 'pako' ? ['pako', 'lzstring'] : ['lzstring', 'pako'];
   for (const codec of order) {
     const data = codec === 'lzstring' ? tryLzString(save) : await tryPako(save);
-    if (data) return { data, codec };
+    if (data && typeof data === 'object' && !Array.isArray(data)) return { data, codec };
   }
   throw new Error('解压存档数据失败（已尝试 LZ-String 与 pako/zlib）');
 }

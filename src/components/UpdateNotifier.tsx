@@ -58,7 +58,10 @@ async function runInstall(update: Update, dirty: boolean | undefined) {
         if (toast.isActive(UPDATE_PROGRESS_TOAST_ID)) toast.update(UPDATE_PROGRESS_TOAST_ID, { render: text });
         else toast.loading(text, { toastId: UPDATE_PROGRESS_TOAST_ID, position: 'top-center' });
       },
-      onInstalling: () => toast.update(UPDATE_PROGRESS_TOAST_ID, { render: '正在安装更新…' }),
+      onInstalling: () => {
+        if (toast.isActive(UPDATE_PROGRESS_TOAST_ID)) toast.update(UPDATE_PROGRESS_TOAST_ID, { render: '正在安装更新…' });
+        else toast.loading('正在安装更新…', { toastId: UPDATE_PROGRESS_TOAST_ID, position: 'top-center' });
+      },
     });
   } catch (error) {
     toast.dismiss(UPDATE_PROGRESS_TOAST_ID);

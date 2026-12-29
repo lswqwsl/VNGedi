@@ -1,29 +1,17 @@
-import React, { ReactNode } from 'react';
-import { configure, HotKeys, KeyMap } from 'react-hotkeys';
+import React, { ReactNode, useEffect, useRef } from 'react';
 import { useFileUpload, useReload, useSave } from '../hooks/useActions';
 import { useRedo, useUndo } from '../hooks/useHistory';
+import { isNotesDialogOpen } from '../utils/dialogs';
 
-// Shortcuts also work while typing in a field: edits are committed as they
-// are typed, so Ctrl+S from an input saves the value being edited.
-configure({ ignoreTags: [] });
-
-const keyMap: KeyMap = {
-  UPLOAD_FILE: 'ctrl+o',
-  RELOAD: 'ctrl+r',
-  SAVE: 'ctrl+s',
-  UNDO: 'ctrl+z',
-  REDO: 'ctrl+shift+z',
-  REDO_ALT: 'ctrl+y',
-};
-
-/** A field being typed in keeps its own undo (Ctrl+Z); the save's is for the page. */
+/** A text-entry field keeps its own undo (Ctrl+Z); checkboxes/radios use the save's undo. */
 const inTextField = () => {
   const element = document.activeElement;
-  return (
-    element instanceof HTMLInputElement ||
-    element instanceof HTMLTextAreaElement ||
-    (element instanceof HTMLElement && element.isContentEditable)
-  );
+  if (element instanceof HTMLTextAreaElement) return true;
+  if (element instanceof HTMLInputElement) {
+    const type = element.type.toLowerCase();
+    return type !== 'checkbox' && type !== 'radio' && type !== 'button' && type !== 'submit';
+  }
+  return element instanceof HTMLElement && element.isContentEditable;
 };
 
 const Hotkeys: React.FC<{ children: ReactNode }> = ({ children }) => {
@@ -33,41 +21,41 @@ const Hotkeys: React.FC<{ children: ReactNode }> = ({ children }) => {
   const undo = useUndo();
   const redo = useRedo();
 
-  const handlers = {
-    UPLOAD_FILE: (event?: KeyboardEvent) => {
-      event?.preventDefault();
-      uploadFile();
-    },
-    RELOAD: (event?: KeyboardEvent) => {
-      event?.preventDefault();
-      reload();
-    },
-    SAVE: (event?: KeyboardEvent) => {
-      event?.preventDefault();
-      save();
-    },
-    UNDO: (event?: KeyboardEvent) => {
-      if (inTextField()) return;
-      event?.preventDefault();
-      undo();
-    },
-    REDO: (event?: KeyboardEvent) => {
-      if (inTextField()) return;
-      event?.preventDefault();
-      redo();
-    },
-    REDO_ALT: (event?: KeyboardEvent) => {
-      if (inTextField()) return;
-      event?.preventDefault();
-      redo();
-    },
-  };
+  const actionsRef = useRef({ uploadFile, reload, save, undo, redo });
+  actionsRef.current = { uploadFile, reload, save, undo, redo };
 
-  return (
-    <HotKeys keyMap={keyMap} handlers={handlers}>
-      {children}
-    </HotKeys>
-  );
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isNotesDialogOpen()) return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      const actions = actionsRef.current;
+
+      if (key === 'o' && !event.shiftKey) {
+        event.preventDefault();
+        actions.uploadFile();
+      } else if (key === 'r' && !event.shiftKey) {
+        event.preventDefault();
+        actions.reload();
+      } else if (key === 's' && !event.shiftKey) {
+        event.preventDefault();
+        actions.save();
+      } else if (key === 'z') {
+        if (inTextField()) return;
+        event.preventDefault();
+        if (event.shiftKey) actions.redo();
+        else actions.undo();
+      } else if (key === 'y' && !event.shiftKey) {
+        if (inTextField()) return;
+        event.preventDefault();
+        actions.redo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  return <>{children}</>;
 };
 
 export default Hotkeys;

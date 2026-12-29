@@ -39,8 +39,7 @@ function same(a: unknown, b: unknown): boolean {
 }
 
 function isNumeric(key: string): boolean {
-  const num = Number(key);
-  return !Number.isNaN(num) && Number.isFinite(num);
+  return /^\d+$/.test(key);
 }
 
 const has = (obj: object, key: string) => Object.prototype.hasOwnProperty.call(obj, key);
@@ -102,13 +101,17 @@ export function patch(orig: Json, delta: unknown): Json {
   const patched: any = clone(orig);
   if (!isObject(delta)) return patched;
   for (const key of Object.keys(delta)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
     const value = delta[key];
     if (value === Op.Delete) {
       delete patched[key];
     } else if (Array.isArray(value)) {
       if (value[0] === Op.SpliceArray) patched.splice(value[1], value[2] - value[1] + 1);
       else if (value[0] === Op.Copy) patched[key] = clone(value[1]);
-      else if (value[0] === Op.CopyDate) patched[key] = ['(revive:date)', new Date(value[1]).toISOString()];
+      else if (value[0] === Op.CopyDate) {
+        const d = new Date(value[1]);
+        if (Number.isFinite(d.getTime())) patched[key] = ['(revive:date)', d.toISOString()];
+      }
     } else {
       patched[key] = patch(patched[key], value);
     }

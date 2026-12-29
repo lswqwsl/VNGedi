@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { QuantityInput } from '../styles/ItemsContentStyles';
 
 const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
@@ -17,21 +17,35 @@ interface ValueInputProps {
 }
 
 /**
- * Text input that keeps a value's type: in number mode only valid numbers are
- * committed (an empty or partial entry isn't written and is restored on blur);
- * in text mode the text is committed as-is, even when it looks like a number.
+ * Text input that keeps a value's type: in number mode only valid finite numbers
+ * (and safe integers when `integer` is set) are committed; in text mode IME
+ * composition is respected and Escape restores the previous value.
  */
 const ValueInput: React.FC<ValueInputProps> = ({ value, mode, integer, changed, label, onCommit, className }) => {
   const shown = String(value);
   const [draft, setDraft] = useState(shown);
   const [editing, setEditing] = useState(false);
+  const composingRef = useRef(false);
+  const initialRef = useRef(value);
 
   useEffect(() => {
     if (!editing) setDraft(shown);
   }, [shown, editing]);
 
-  const valid = (text: string) => (integer ? INTEGER : NUMBER).test(text.trim());
+  const valid = (text: string) => {
+    const trimmed = text.trim();
+    if (!(integer ? INTEGER : NUMBER).test(trimmed)) return false;
+    const num = Number(trimmed);
+    if (!Number.isFinite(num)) return false;
+    if (integer && !Number.isSafeInteger(num)) return false;
+    return true;
+  };
   const invalid = mode === 'number' && !valid(draft);
+
+  const commit = (text: string) => {
+    if (mode === 'text') onCommit(text);
+    else if (valid(text)) onCommit(Number(text.trim()));
+  };
 
   return (
     <QuantityInput
@@ -42,17 +56,37 @@ const ValueInput: React.FC<ValueInputProps> = ({ value, mode, integer, changed, 
       $changed={changed}
       aria-label={label}
       aria-invalid={invalid}
-      title={invalid ? (integer ? '请输入整数' : '请输入数字') : undefined}
-      onFocus={() => setEditing(true)}
+      title={invalid ? (integer ? '请输入安全范围内的整数' : '请输入有效数字') : undefined}
+      onFocus={() => {
+        initialRef.current = value;
+        setEditing(true);
+      }}
       onBlur={() => {
+        composingRef.current = false;
         setEditing(false);
         setDraft(shown);
+      }}
+      onCompositionStart={() => {
+        composingRef.current = true;
+      }}
+      onCompositionEnd={(e) => {
+        composingRef.current = false;
+        const text = e.currentTarget.value;
+        setDraft(text);
+        commit(text);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          setDraft(String(initialRef.current));
+          if (value !== initialRef.current) onCommit(initialRef.current);
+          e.currentTarget.blur();
+        }
       }}
       onChange={(e) => {
         const text = e.target.value;
         setDraft(text);
-        if (mode === 'text') onCommit(text);
-        else if (valid(text)) onCommit(Number(text));
+        if (!composingRef.current) commit(text);
       }}
     />
   );

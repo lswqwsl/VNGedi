@@ -1,4 +1,4 @@
-import { stat } from '@tauri-apps/plugin-fs';
+import { invoke } from '@tauri-apps/api/core';
 
 /**
  * Whether the file on disk is still the one that is open.
@@ -16,8 +16,8 @@ export const stampOf = (size: number, mtime: number): FileStamp => `${size}:${mt
 /** The stamp of a file right now, or null when it can't be read (gone, locked). */
 export async function fileStamp(filePath: string): Promise<FileStamp | null> {
   try {
-    const info = await stat(filePath);
-    const mtime = info.mtime instanceof Date ? info.mtime.getTime() : new Date(info.mtime ?? 0).getTime();
+    const info = await invoke<{ size: number; mtime: number | null }>('fs_stat', { path: filePath });
+    const mtime = info.mtime ?? 0;
     return stampOf(info.size ?? 0, Number.isFinite(mtime) ? mtime : 0);
   } catch {
     return null;

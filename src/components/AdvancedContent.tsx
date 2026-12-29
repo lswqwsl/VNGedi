@@ -648,6 +648,10 @@ const AdvancedContent: React.FC = () => {
         setError('没有可比较的旧存档：请先打开这款游戏较早的存档，再打开这一个。');
         return null;
       }
+      if (/\bold:/i.test(query) && !old) {
+        setError('使用了 old: 条件，但当前没有可比较的旧存档：请先打开这款游戏较早的存档。');
+        return null;
+      }
       return { tree, save, old: compare !== 'none' || /\bold:/i.test(query) ? old : undefined, terms, compare, editableOnly, scope: scope ?? undefined };
     } catch (e) {
       setError((e as Error).message);
@@ -727,10 +731,21 @@ const AdvancedContent: React.FC = () => {
   };
 
   const undoAllChanges = () => {
-    if (!tree || !search) return;
+    if (!tree || !save || !search) return;
     const undoable = search.results.filter((r) => r.oldValue !== undefined);
-    updateSave((s) => undoable.reduce((acc, r) => tree.setValue(acc, r.chain[r.chain.length - 1], r.oldValue as TreeValue), s));
-    setSearch((current) => (current ? { ...current, results: current.results.filter((r) => r.oldValue === undefined) } : current));
+    const failed = new Set<SearchResult>();
+    const nextSave = undoable.reduce((acc, r) => {
+      try {
+        return tree.setValue(acc, r.chain[r.chain.length - 1], r.oldValue as TreeValue);
+      } catch {
+        failed.add(r);
+        return acc;
+      }
+    }, save);
+    if (nextSave !== save) updateSave(() => nextSave);
+    setSearch((current) =>
+      current ? { ...current, results: current.results.filter((r) => r.oldValue === undefined || failed.has(r)) } : current,
+    );
   };
 
   useEffect(() => {
@@ -895,9 +910,15 @@ const AdvancedContent: React.FC = () => {
                 e.preventDefault();
                 const step = e.key === 'ArrowDown' ? 1 : -1;
                 setSuggestIndex((i) => (i + step + suggested.length) % suggested.length);
-              } else if (e.key === 'Enter' || e.key === 'Tab') {
-                e.preventDefault(); // pick the suggestion instead of searching
+              } else if (e.key === 'Tab') {
+                e.preventDefault();
                 choose(suggested[Math.min(suggestIndex, suggested.length - 1)]);
+              } else if (e.key === 'Enter') {
+                const current = suggested[Math.min(suggestIndex, suggested.length - 1)];
+                // Don't hijack Enter when the user already typed an exact match.
+                if (typing && typing.partial.toLowerCase() === current.toLowerCase()) return;
+                e.preventDefault();
+                choose(current);
               } else if (e.key === 'Escape') {
                 setSuggestClosed(true);
               }
@@ -1007,7 +1028,7 @@ const AdvancedContent: React.FC = () => {
                 ? search.running
                   ? `正在查找改动… 已检查 ${search.visited.toLocaleString()} 个数值，找到 ${search.results.length} 个`
                   : search.results.length
-                    ? `${search.results.length} 个值已修改`
+                    ? `${search.results.length} 个值已修改` + (search.hitLimit ? '（已达显示上限 2000 项）' : '')
                     : '没有未保存的改动：内存中的存档与文件一致。'
                 : search.running
                 ? search.mode === 'refine'

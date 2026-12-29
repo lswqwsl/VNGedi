@@ -11,6 +11,7 @@ import { useContent } from '../context/ContentContext';
 import { useSaveEditor } from '../hooks/useSaveEditor';
 import { TreeNode, TreeValue } from '../formats';
 import { getPins, togglePin } from '../utils/pins';
+import { toast } from 'react-toastify';
 import { CHANGED_HELP } from './columnHelp';
 
 interface Row {
@@ -84,6 +85,8 @@ type Kind = 'number' | 'text' | 'boolean';
  * picks the type the game expects (a number like money, text like a name, or
  * true/false like a flag), and that value replaces the None.
  */
+const DECIMAL = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
+
 const NoneValueInput: React.FC<{ label: string; onCommit: (value: TreeValue) => void }> = ({ label, onCommit }) => {
   const [kind, setKind] = useState<Kind>('number');
   const [draft, setDraft] = useState('');
@@ -91,8 +94,13 @@ const NoneValueInput: React.FC<{ label: string; onCommit: (value: TreeValue) => 
   const commitText = () => {
     const text = draft.trim();
     if (!text) return;
-    if (kind === 'text') onCommit(draft);
-    else if (Number.isFinite(Number(text))) onCommit(Number(text));
+    if (kind === 'text') {
+      setDraft('');
+      onCommit(draft);
+    } else if (DECIMAL.test(text) && Number.isFinite(Number(text))) {
+      setDraft('');
+      onCommit(Number(text));
+    }
   };
 
   return (
@@ -126,7 +134,10 @@ const NoneValueInput: React.FC<{ label: string; onCommit: (value: TreeValue) => 
           aria-label={`${label} 的新值`}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') commitText();
+            if (event.key === 'Enter') {
+              event.stopPropagation();
+              commitText();
+            }
           }}
           onBlur={commitText}
         />
@@ -147,12 +158,18 @@ const NamedVariablesContent: React.FC = () => {
   const onPin = useCallback((name: string) => setPins(togglePin(gameName, name)), [gameName]);
   const pinning = !!format?.keyValues;
 
+  const loaded = useMemo(() => {
+    if (!format?.namedVariables || !origin) return null;
+    return new Map(format.namedVariables(origin).map((v) => [v.name, v.node]));
+  }, [format, origin]);
+
+  const previous = useMemo(() => {
+    if (!format?.namedVariables || !old) return null;
+    return new Map(format.namedVariables(old).map((v) => [v.name, v.node]));
+  }, [format, old]);
+
   const rows = useMemo((): Row[] => {
     if (!format?.namedVariables || !tree || !save) return [];
-    const byName = (s: unknown) => new Map(format.namedVariables!(s).map((v) => [v.name, v.node]));
-    const loaded = origin ? byName(origin) : null;
-    const previous = old ? byName(old) : null;
-
     return format.namedVariables(save).map(({ name, node }) => {
       const originNode = loaded?.get(name);
       const originValue = originNode ? tree.valueOf(origin, originNode) : undefined;
@@ -168,7 +185,7 @@ const NamedVariablesContent: React.FC = () => {
         gap: previous ? gapOf(originValue, oldValue) : null,
       };
     });
-  }, [format, tree, save, origin, old]);
+  }, [format, tree, save, origin, old, loaded, previous]);
 
   const onCommit = useCallback(
     (node: TreeNode, value: TreeValue) => updateSave((s) => tree!.setValue(s, node, value)),
@@ -267,17 +284,26 @@ const NamedVariablesContent: React.FC = () => {
    * as they are.
    */
   const applyToPicked = useCallback(
-    (value: TreeValue) =>
-      updateSave((save) =>
-        picked.reduce((next, row) => {
-          try {
-            return tree!.setValue(next, row.node, value);
-          } catch {
-            return next;
-          }
-        }, save),
-      ),
-    [picked, tree, updateSave],
+    (value: TreeValue) => {
+      if (!tree || !save) return;
+      let applied = 0;
+      let skipped = 0;
+      const nextSave = picked.reduce((next, row) => {
+        try {
+          const updated = tree.setValue(next, row.node, value);
+          applied++;
+          return updated;
+        } catch {
+          skipped++;
+          return next;
+        }
+      }, save);
+      if (applied > 0) updateSave(() => nextSave);
+      if (skipped > 0) {
+        toast.info(`已修改 ${applied} 项，跳过 ${skipped} 项（只读或类型不匹配）。`, { position: 'bottom-right', autoClose: 3000 });
+      }
+    },
+    [picked, save, tree, updateSave],
   );
 
   return (

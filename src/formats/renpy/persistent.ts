@@ -159,8 +159,8 @@ export const renpyPersistentFormat: SaveFormat<RenpyPersistent> = {
   hint: '画廊、CG、成就的解锁状态：文件名叫 persistent（没有扩展名），在 %APPDATA%/RenPy/<游戏目录>/ 或游戏的 game/saves/ 下',
   extensions: [],
   matches: isRenpyPersistentPath,
-  // zlib data; the pickle inside decides whether it's really a Ren'Py one.
-  sniff: (bytes) => bytes[0] === 0x78 && bytes.length > 2,
+  // Validate zlib header (CMF/FLG) instead of matching any file starting with 'x'.
+  sniff: (bytes) => bytes.length > 2 && (bytes[0] & 0x0f) === 8 && (bytes[0] >> 4) <= 7 && ((bytes[0] << 8) | bytes[1]) % 31 === 0,
   pages: ['KeyValues', 'Variables', 'Advanced'],
 
   async read(filePath) {

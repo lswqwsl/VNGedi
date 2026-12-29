@@ -17,7 +17,8 @@ const isBase64Char = (code: number) =>
 
 /** Whether `text` (the file's text, BOM and surrounding whitespace already stripped) looks like Base64 of whole AES blocks. */
 export function looksLikeAesEcbBase64(text: string): boolean {
-  if (text.length < BLOCK * 2 || text.length % 4 !== 0) return false;
+  // Minimum 1 block (16 bytes) encodes to 24 Base64 characters.
+  if (text.length < 24 || text.length % 4 !== 0) return false;
   for (let i = 0; i < text.length; i++) {
     if (!isBase64Char(text.charCodeAt(i))) return false;
   }
@@ -34,8 +35,11 @@ export function base64ToBytes(text: string): Uint8Array {
 }
 
 export function bytesToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
   let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
   return btoa(binary);
 }
 

@@ -54,6 +54,16 @@ function summaryOf(actor: ActorView): string {
   return parts.join(' · ');
 }
 
+/** Parse a numeric input value, returning null when blank/NaN, and clamp to an optional range. */
+function parseNumericInput(raw: string, range?: { min: number; max: number }): number | null {
+  const trimmed = raw.trim();
+  if (trimmed === '') return 0;
+  const num = Number(trimmed);
+  if (!Number.isFinite(num)) return null;
+  if (!range) return num;
+  return Math.min(range.max, Math.max(range.min, num));
+}
+
 const PartyContent: React.FC = () => {
   const { editor, save, origin, update } = useSaveEditor();
   const [expandedSlot, setExpandedSlot] = useRemembered<number | null>('party.expandedSlot', null);
@@ -66,7 +76,7 @@ const PartyContent: React.FC = () => {
   const originActors = new Map((origin ? editor.getActors(origin) : actors).map((a) => [a.slot, a]));
 
   const renderStats = (actor: ActorView, loaded?: ActorView) =>
-    STATS.filter(({ field, alwaysShown }) => (alwaysShown ? actor[field] !== undefined : actor[field])).map(({ field, label }) => {
+    STATS.filter(({ field }) => actor[field] !== undefined).map(({ field, label }) => {
       const id = `${field}-${actor.slot}`;
       const range = actor.limits?.[field];
       return (
@@ -78,9 +88,12 @@ const PartyContent: React.FC = () => {
             min={range?.min}
             max={range?.max}
             title={range ? `${range.min}–${range.max}` : undefined}
-            value={actor[field] || ''}
+            value={actor[field] ?? ''}
             $changed={loaded !== undefined && actor[field] !== loaded[field]}
-            onChange={(e) => update((ed, s) => ed.setActorField(s, actor.slot, field, Number(e.target.value)))}
+            onChange={(e) => {
+              const next = parseNumericInput(e.target.value, range);
+              if (next !== null) update((ed, s) => ed.setActorField(s, actor.slot, field, next));
+            }}
           />
         </StatItem>
       );
@@ -97,7 +110,10 @@ const PartyContent: React.FC = () => {
             type="number"
             value={value}
             $changed={loaded !== undefined && value !== loaded.paramPlus[i]}
-            onChange={(e) => update((ed, s) => ed.setActorParamPlus(s, actor.slot, i, Number(e.target.value)))}
+            onChange={(e) => {
+              const next = parseNumericInput(e.target.value);
+              if (next !== null) update((ed, s) => ed.setActorParamPlus(s, actor.slot, i, next));
+            }}
           />
         </BonusItem>
       );
@@ -114,7 +130,10 @@ const PartyContent: React.FC = () => {
           type="number"
           value={gold}
           $changed={gold !== originGold}
-          onChange={(e) => update((ed, s) => ed.setGold(s, Number(e.target.value)))}
+          onChange={(e) => {
+            const next = parseNumericInput(e.target.value);
+            if (next !== null) update((ed, s) => ed.setGold(s, next));
+          }}
         />
       </GoldContainer>
       {actors.map((actor, index) => {

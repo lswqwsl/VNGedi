@@ -86,6 +86,7 @@ const Header: React.FC<HeaderProps> = ({ toggleTheme, isDarkMode }) => {
   const { content } = useContent();
   const undoable = canUndo(content);
   const redoable = canRedo(content);
+  const hasFile = !!content.filePath;
 
   return (
     <HeaderContainer>
@@ -118,7 +119,12 @@ const Header: React.FC<HeaderProps> = ({ toggleTheme, isDarkMode }) => {
           <FontAwesomeIcon icon={faRotateRight} />
         </Tooltip>
       </IconButton>
-      <IconButton onClick={save} aria-label="保存文件">
+      <IconButton
+        $disabled={!hasFile}
+        disabled={!hasFile}
+        onClick={hasFile ? save : undefined}
+        aria-label="保存文件"
+      >
         <Tooltip text='保存文件 (Ctrl+S)' width='300%' placement='bottom' fontSize='12px'>
           <FontAwesomeIcon icon={faSave} />
         </Tooltip>
@@ -130,7 +136,12 @@ const Header: React.FC<HeaderProps> = ({ toggleTheme, isDarkMode }) => {
 
       </SwitchButton>
 
-      <IconButton onClick={reload} aria-label="重新载入文件">
+      <IconButton
+        $disabled={!hasFile}
+        disabled={!hasFile}
+        onClick={hasFile ? reload : undefined}
+        aria-label="重新载入文件"
+      >
         <Tooltip text='重新载入文件 (Ctrl+R)' width='300%' placement='bottom' fontSize='12px'>
           <FontAwesomeIcon icon={faArrowsRotate} />
         </Tooltip>

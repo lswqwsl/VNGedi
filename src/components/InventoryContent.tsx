@@ -95,7 +95,11 @@ const InventoryContent: React.FC<InventoryContentProps> = ({ kind, label }) => {
             value={r.quantity}
             $changed={r.quantity !== r.origin}
             aria-label={`${r.name} 的数量`}
-            onChange={(e) => onQuantityChange(r.id, Number(e.target.value))}
+            onChange={(e) => {
+              const raw = e.target.value.trim();
+              const next = raw === '' ? 0 : Number(raw);
+              if (Number.isFinite(next) && next >= 0) onQuantityChange(r.id, next);
+            }}
           />
         </EditorCell>
       ),

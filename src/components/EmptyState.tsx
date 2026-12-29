@@ -201,7 +201,7 @@ const EmptyState: React.FC = () => {
           >
             <RecentSummary>最近打开</RecentSummary>
             <RecentList>
-              {recentFiles.slice(0, 5).map((filePath) => {
+              {recentFiles.map((filePath) => {
                 const fileName = fileNameFromPath(filePath);
                 const segments = pathSegments(filePath);
                 const folder = segments.slice(-2, -1)[0] || filePath;

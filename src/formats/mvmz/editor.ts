@@ -64,11 +64,15 @@ export const mvmzEditor: SaveEditor<MvMzSave> = {
           }],
     ),
   setActorField: (save, slot, field, value) => {
-    const key = field === 'exp' ? ['_exp', classIdOf(actorAt(save, slot))] : [ACTOR_FIELDS[field]];
+    const actor = actorAt(save, slot);
+    if (actor == null) throw new Error(`找不到角色槽位 ${slot}`);
+    const key = field === 'exp' ? ['_exp', classIdOf(actor)] : [ACTOR_FIELDS[field]];
     return setIn(save, [...actorPath(save, slot), ...key], value);
   },
   setActorParamPlus: (save, slot, index, value) => {
-    const paramPlus = actorAt(save, slot)?._paramPlus;
+    const actor = actorAt(save, slot);
+    if (actor == null) throw new Error(`找不到角色槽位 ${slot}`);
+    const paramPlus = actor._paramPlus;
     return setIn(save, [...actorPath(save, slot), '_paramPlus', ...arrayKeys(paramPlus), index], value);
   },
 

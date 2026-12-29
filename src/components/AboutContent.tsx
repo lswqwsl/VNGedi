@@ -19,6 +19,8 @@ const SHORTCUTS: [string[], string][] = [
   [['Ctrl', 'O'], '打开存档文件'],
   [['Ctrl', 'S'], '把修改保存到文件'],
   [['Ctrl', 'R'], '从磁盘重新载入文件（放弃修改）'],
+  [['Ctrl', 'Z'], '撤销上一步修改'],
+  [['Ctrl', 'Y'], '重做已撤销的修改（Ctrl+Shift+Z 同样可用）'],
   [['Enter'], '表格中：跳到下一行（Shift+Enter 为上一行）；↑ / ↓ 同样可用，数字输入框内除外'],
 ];
 
@@ -237,13 +239,14 @@ const About: React.FC = () => {
 
       setUpdateStatus(null);
       setMessage({ kind: 'info', text: `有新版本 ${update.version} 可用。` });
-      await installUpdate(update, content.dirty, {
+      const installed = await installUpdate(update, content.dirty, {
         onProgress: (downloaded, total) => {
           setUpdateStatus('downloading');
           setDownloadProgress({ downloaded, total });
         },
         onInstalling: () => setUpdateStatus('installing'),
       });
+      if (!installed) setMessage(null);
     } catch (error) {
       console.error('Update error:', error);
       setMessage({ kind: 'error', text: `检查更新失败：${errorMessage(error) || '未知错误'}` });
