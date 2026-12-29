@@ -279,3 +279,13 @@ export async function findGamePasswordQuick(savePath: string, folder: string, op
 /** The slow pass of `findGamePassword` (combinations of two constants), given what a prior `findGamePasswordQuick` found; no file access. */
 export const findGamePasswordThorough = (save: Uint8Array, pieces: string[], options: Pick<ScanOptions, 'signal' | 'onProgress'> = {}): Promise<string | null> =>
   scanCombinations(save, pieces, options);
+
+/** Looks for the password of `savePath` inside a single user-picked game file (e.g. `Assembly-CSharp.dll` or `global-metadata.dat`). */
+export async function findGamePasswordInFile(savePath: string, filePath: string, options: ScanOptions = {}): Promise<string | null> {
+  const name = pathSegments(filePath).pop() ?? filePath;
+  const lower = name.toLowerCase();
+  const kind: SourceKind = lower.endsWith('.dll') ? 'dll' : lower === 'global-metadata.dat' ? 'text' : 'assets';
+  const save = await readBinary(savePath);
+  const source: GameSource = { name, kind, chunks: () => fileChunks(filePath, kind === 'text') };
+  return scanSources(save, [source], options);
+}

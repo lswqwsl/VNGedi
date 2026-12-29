@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { open } from '@tauri-apps/plugin-dialog';
+import { open, save } from '@tauri-apps/plugin-dialog';
 
 export interface FileFilter {
   name: string;
@@ -10,6 +10,12 @@ export interface FileFilter {
 export async function selectFile(filters: FileFilter[]): Promise<string | null> {
   const filePath = await open({ multiple: false, filters });
   return filePath as string | null;
+}
+
+/** Opens the native "save file" dialog; resolves to the chosen path or null if cancelled. */
+export async function selectSaveFile(defaultPath: string | undefined, filters: FileFilter[]): Promise<string | null> {
+  const filePath = await save({ defaultPath, filters });
+  return filePath ?? null;
 }
 
 /** Opens the native "choose folder" dialog; resolves to the chosen path or null if cancelled. */
@@ -49,9 +55,35 @@ export interface BackupResult {
   error?: string | null;
 }
 
-/** Atomically backs up `filePath` to `<filePath>.bak` and (once) `<filePath>.original.bak`. */
+/** Atomically backs up `filePath` to `<filePath>.bak`, (once) `<filePath>.original.bak`, and rolling snapshots. */
 export const backupFile = (filePath: string): Promise<BackupResult> =>
   invoke<BackupResult>('fs_backup_file', { path: filePath });
+
+export interface BackupEntry {
+  path: string;
+  label: string;
+  kind: 'latest' | 'original' | 'snapshot';
+  size: number;
+  mtime: number | null;
+}
+
+export const listBackups = (filePath: string): Promise<BackupEntry[]> =>
+  invoke<BackupEntry[]>('fs_list_backups', { path: filePath });
+
+export const restoreBackup = (targetPath: string, backupPath: string): Promise<void> =>
+  invoke<void>('fs_restore_backup', { targetPath, backupPath });
+
+export interface EnvPaths {
+  home: string | null;
+  appData: string | null;
+  localAppData: string | null;
+  localLow: string | null;
+}
+
+export const getEnvPaths = (): Promise<EnvPaths> => invoke<EnvPaths>('fs_env_paths');
+
+export const openDir = (dirPath: string): Promise<void> =>
+  invoke<void>('fs_open_dir', { path: dirPath });
 
 export const fileExists = (filePath: string): Promise<boolean> =>
   invoke<boolean>('fs_exists', { path: filePath });

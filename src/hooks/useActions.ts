@@ -8,9 +8,14 @@ import { detectGameFolder, findGamePassword, findGamePasswordQuick, findGamePass
 import { askPassword, showProgress } from '../utils/dialogs';
 import { backupBeforeWrite } from '../utils/backup';
 import { fileStamp } from '../utils/externalChange';
-import { selectFile, selectFolder } from '../utils/fileUtils';
+import { restoreBackup, selectFile, selectFolder, selectSaveFile } from '../utils/fileUtils';
 import { fileNameFromPath } from '../utils/path';
 import { rememberRecentFile } from '../utils/recentFiles';
+import { decodeSaveCode, encodeSaveCode, SAVE_CODE_LABELS } from '../utils/saveCode';
+import { jsonFormat } from '../formats/json';
+import { parseJsonSave, serializeJsonSave } from '../formats/json/save';
+import { sugarcubeFormat } from '../formats/sugarcube';
+import { parseSugarCubeSave, serializeSugarCubeSave } from '../formats/sugarcube/save';
 import { clearRemembered } from './useRemembered';
 
 const toastOptions: ToastOptions = {
@@ -160,7 +165,20 @@ async function readSave(format: SaveFormat, filePath: string) {
   // instead of silently masked by pairing stale contents with the newer stamp.
   const stamp = await fileStamp(filePath);
   const { data, meta } = await readAskingPassword(format, filePath);
-  return { saveData: data, originSaveData: data, saveMeta: meta, dirty: false, fileStamp: stamp ?? undefined };
+  let readOnlyReason: string | undefined;
+  if (format.roundTripCheck) {
+    try {
+      const issue = await format.roundTripCheck({ data, meta });
+      if (issue) {
+        readOnlyReason = issue;
+        warningNotify(`已开启只读保护，避免写坏原存档：${issue}`);
+      }
+    } catch (error) {
+      readOnlyReason = `往返校验异常：${error instanceof Error ? error.message : String(error)}`;
+      warningNotify(`已开启只读保护，避免写坏原存档：${readOnlyReason}`);
+    }
+  }
+  return { saveData: data, originSaveData: data, saveMeta: meta, dirty: false, fileStamp: stamp ?? undefined, readOnlyReason, saveCode: undefined };
 }
 
 /** Asks before throwing away unsaved edits; true when it's fine to continue. */
@@ -313,8 +331,12 @@ export const useSave = () => {
   const { content, setContent } = useContent();
 
   return useCallback(async () => {
-    const { filePath, format, saveData, saveMeta } = content;
+    const { filePath, format, saveData, saveMeta, readOnlyReason } = content;
     if (!filePath || !format || !saveData) return;
+    if (readOnlyReason) {
+      errorNotify(`只读保护中，禁止直接覆盖原文件（可用「另存为」导出副本）：${readOnlyReason}`);
+      return;
+    }
     if (inFlightSaves.has(filePath)) return;
     inFlightSaves.add(filePath);
     try {
@@ -358,4 +380,171 @@ export const useSave = () => {
       inFlightSaves.delete(filePath);
     }
   }, [content, setContent]);
+};
+
+/** Saves the open save to a new path chosen by the user. */
+export const useSaveAs = () => {
+  const { content, setContent } = useContent();
+
+  return useCallback(async () => {
+    const { format, saveData, saveMeta, filePath } = content;
+    if (!format || !saveData) return;
+    const filters = format.extensions.length > 0
+      ? [{ name: format.label, extensions: [...format.extensions] }, { name: '所有文件', extensions: ['*'] }]
+      : [{ name: '所有文件', extensions: ['*'] }];
+    const targetPath = await selectSaveFile(filePath, filters);
+    if (!targetPath) return;
+    if (inFlightSaves.has(targetPath)) return;
+    inFlightSaves.add(targetPath);
+    try {
+      // Best-effort backup if overwriting an existing file at the destination.
+      await backupBeforeWrite(targetPath);
+      await format.write(targetPath, { data: saveData, meta: saveMeta });
+      const stamp = await fileStamp(targetPath);
+      const nextGameName = format.gameName(targetPath) ?? undefined;
+      rememberRecentFile(targetPath);
+      setContent((prev) => {
+        if (prev.format !== format || prev.filePath !== filePath) return prev;
+        return {
+          ...prev,
+          filePath: targetPath,
+          fileName: fileNameFromPath(targetPath),
+          gameName: nextGameName ?? prev.gameName,
+          originSaveData: saveData,
+          fileStamp: stamp ?? prev.fileStamp,
+          dirty: prev.saveData !== saveData,
+          saveCode: undefined,
+        };
+      });
+      successNotify(`已另存为 ${fileNameFromPath(targetPath)}！`);
+    } catch (error) {
+      errorNotify(`另存为失败！\n${error}`);
+    } finally {
+      inFlightSaves.delete(targetPath);
+    }
+  }, [content, setContent]);
+};
+
+/** Opens a second save of the same format and compares it against the current one. */
+export const useCompareWithFile = () => {
+  const { content, setContent } = useContent();
+
+  return useCallback(async () => {
+    const { format, filePath, loadVersion } = content;
+    if (!format) return;
+    const otherPath = await selectFile(saveFileFilters());
+    if (!otherPath) return;
+    try {
+      const otherFormat = await formatFor(otherPath);
+      if (otherFormat.id !== format.id) {
+        errorNotify(`格式不一致：当前是 ${format.label}，所选文件是 ${otherFormat.label}。`);
+        return;
+      }
+      const { data } = await readAskingPassword(otherFormat, otherPath);
+      setContent((prev) => {
+        if (prev.filePath !== filePath || prev.loadVersion !== loadVersion || prev.format?.id !== format.id) return prev;
+        return { ...prev, oldSaveData: data };
+      });
+      successNotify(`已载入对比存档：${fileNameFromPath(otherPath)}`);
+    } catch (error) {
+      errorNotify(`读取对比存档失败！\n${error}`);
+    }
+  }, [content.format, content.filePath, content.loadVersion, setContent]);
+};
+
+/** Restores a backup file over the open save and reloads it. */
+export const useRestoreBackup = () => {
+  const { content, setContent } = useContent();
+
+  return useCallback(async (backupPath: string, label: string) => {
+    const { filePath, format } = content;
+    if (!filePath || !format) return;
+    if (inFlightSaves.has(filePath)) return;
+    const ok = await confirm(
+      `确定要用「${label}」覆盖当前存档吗？恢复前会自动为当前文件再留一份历史快照。`,
+      { title: '恢复备份', kind: 'warning', okLabel: '立即恢复', cancelLabel: '取消' },
+    );
+    if (!ok) return;
+    if (inFlightSaves.has(filePath)) return;
+    const loadId = ++activeLoadId;
+    inFlightSaves.add(filePath);
+    try {
+      await restoreBackup(filePath, backupPath);
+      const loaded = await readSave(format, filePath);
+      if (loadId !== activeLoadId) return;
+      setContent((prev) => {
+        if (prev.filePath !== filePath) return prev;
+        return {
+          ...prev,
+          ...loaded,
+          oldSaveData: prev.originSaveData,
+          loadVersion: (prev.loadVersion ?? 0) + 1,
+          undo: [],
+          redo: [],
+        };
+      });
+      successNotify('已恢复备份并重新载入！');
+    } catch (error) {
+      errorNotify(`恢复备份失败！\n${error}`);
+    } finally {
+      inFlightSaves.delete(filePath);
+    }
+  }, [content.filePath, content.format, setContent]);
+};
+
+/** Decodes a pasted save code string into an in-memory SugarCube or JSON save. */
+export const useImportSaveCode = () => {
+  const { setContent } = useContent();
+
+  return useCallback((rawCode: string) => {
+    const decoded = decodeSaveCode(rawCode);
+    const useSugarCube = decoded.isSugarCube && !!decoded.rawSugarCubeText;
+    const format: SaveFormat = useSugarCube ? sugarcubeFormat : jsonFormat;
+    const data = useSugarCube
+      ? parseSugarCubeSave(decoded.rawSugarCubeText!)
+      : parseJsonSave(decoded.jsonText);
+    ++activeLoadId;
+    clearRemembered();
+    setContent((prev) => ({
+      ...prev,
+      format,
+      saveData: data,
+      originSaveData: data,
+      oldSaveData: undefined,
+      saveMeta: undefined,
+      dirty: false,
+      database: { items: null, weapons: null, armors: null, system: null },
+      related: [],
+      filePath: undefined,
+      fileName: `剪贴板存档（${SAVE_CODE_LABELS[decoded.encoding]}）`,
+      gameName: '存档码',
+      fileStamp: undefined,
+      readOnlyReason: undefined,
+      saveCode: { encoding: decoded.encoding, isSugarCube: useSugarCube },
+      loadVersion: (prev.loadVersion ?? 0) + 1,
+      undo: [],
+      redo: [],
+    }));
+    successNotify(`已打开${SAVE_CODE_LABELS[decoded.encoding]}存档码！`);
+  }, [setContent]);
+};
+
+/** Re-encodes the current in-memory save code and copies it to the clipboard. */
+export const useCopySaveCode = () => {
+  const { content } = useContent();
+
+  return useCallback(async () => {
+    const { saveData, saveCode } = content;
+    if (!saveData || !saveCode) return;
+    try {
+      // `serializeSugarCubeSave` already emits LZString-Base64 text.
+      const encoded = saveCode.isSugarCube
+        ? serializeSugarCubeSave(saveData)
+        : encodeSaveCode(serializeJsonSave(saveData), saveCode.encoding);
+      await navigator.clipboard.writeText(encoded);
+      successNotify('修改后的存档码已复制到剪贴板！');
+    } catch (error) {
+      errorNotify(`复制存档码失败！\n${error}`);
+    }
+  }, [content.saveData, content.saveCode]);
 };

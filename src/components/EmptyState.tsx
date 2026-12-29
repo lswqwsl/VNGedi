@@ -1,11 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faFileUpload, faXmark } from '@fortawesome/free-solid-svg-icons';
-import { useFileUpload, useOpenPath } from '../hooks/useActions';
+import { faClipboard, faFileUpload, faFolderOpen, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { useFileUpload, useImportSaveCode, useOpenPath } from '../hooks/useActions';
 import { SAVE_FORMATS } from '../formats';
+import { EnvPaths, getEnvPaths, openDir } from '../utils/fileUtils';
+import { SAVE_LOCATIONS } from '../utils/saveLocations';
 import { fileNameFromPath, pathSegments } from '../utils/path';
 import { forgetRecentFile, getRecentFiles } from '../utils/recentFiles';
+import SaveCodeModal from './SaveCodeModal';
+import { toast } from 'react-toastify';
 
 const Wrapper = styled.div`
   margin: 48px auto 0;
@@ -25,8 +29,15 @@ const Muted = styled.p`
   opacity: 0.75;
 `;
 
-const OpenButton = styled.button`
+const ButtonRow = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
   margin: 20px 0;
+`;
+
+const OpenButton = styled.button`
   padding: 12px 24px;
   border: none;
   border-radius: 8px;
@@ -41,6 +52,55 @@ const OpenButton = styled.button`
   &:focus-visible {
     outline: 2px solid ${({ theme }) => theme.primaryColor};
     outline-offset: 2px;
+  }
+`;
+
+const SecondaryButton = styled.button`
+  padding: 12px 18px;
+  border: 1px solid ${({ theme }) => theme.borderColor};
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  color: ${({ theme }) => theme.color};
+  background-color: transparent;
+  &:hover {
+    background-color: ${({ theme }) => theme.hoverBackground};
+  }
+`;
+
+const LocationsList = styled.ul`
+  margin: 12px auto 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  font-size: 12px;
+`;
+
+const LocationRow = styled.li`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: ${({ theme }) => theme.inputBackground};
+`;
+
+const DirOpenBtn = styled.button`
+  flex-shrink: 0;
+  padding: 3px 8px;
+  font-size: 11px;
+  border-radius: 4px;
+  border: 1px solid ${({ theme }) => theme.borderColor};
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  &:hover {
+    background: ${({ theme }) => theme.hoverBackground};
   }
 `;
 
@@ -176,22 +236,42 @@ const Kbd = styled.kbd`
 const EmptyState: React.FC = () => {
   const openFile = useFileUpload();
   const openPath = useOpenPath();
+  const importSaveCode = useImportSaveCode();
   const [recentFiles, setRecentFiles] = useState(getRecentFiles);
   const [recentExpanded, setRecentExpanded] = useState(true);
+  const [showCodeModal, setShowCodeModal] = useState(false);
+  const [envPaths, setEnvPaths] = useState<EnvPaths | null>(null);
+
+  useEffect(() => {
+    getEnvPaths().then(setEnvPaths).catch(() => {});
+  }, []);
 
   const removeRecentFile = (filePath: string) => {
     setRecentFiles(forgetRecentFile(filePath));
   };
 
+  const handleOpenDir = async (dirPath: string) => {
+    try {
+      await openDir(dirPath);
+    } catch (error) {
+      toast.error(`无法打开目录：${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
   return (
     <Wrapper>
       <Title>编辑你的游戏存档</Title>
-      <Muted>选择一个文件开始。</Muted>
-      <OpenButton onClick={openFile}>
-        <FontAwesomeIcon icon={faFileUpload} /> 打开存档文件
-      </OpenButton>
+      <Muted>选择一个文件开始，或直接粘贴导出的存档码。</Muted>
+      <ButtonRow>
+        <OpenButton onClick={openFile}>
+          <FontAwesomeIcon icon={faFileUpload} /> 打开存档文件
+        </OpenButton>
+        <SecondaryButton type="button" onClick={() => setShowCodeModal(true)}>
+          <FontAwesomeIcon icon={faClipboard} /> 粘贴存档码
+        </SecondaryButton>
+      </ButtonRow>
       <Muted>
-        或将存档拖到此处 · <Kbd>Ctrl</Kbd>+<Kbd>O</Kbd>
+        或将存档拖到此处 · <Kbd>Ctrl</Kbd>+<Kbd>O</Kbd> · 快速跳转 <Kbd>Ctrl</Kbd>+<Kbd>K</Kbd>
       </Muted>
       {recentFiles.length > 0 && (
         <RecentSection aria-label="最近打开">
@@ -232,6 +312,27 @@ const EmptyState: React.FC = () => {
         </RecentSection>
       )}
       <FormatDetails>
+        <FormatSummary>我的存档在哪？</FormatSummary>
+        <LocationsList>
+          {SAVE_LOCATIONS.map((loc) => {
+            const resolved = envPaths && loc.resolvePath ? loc.resolvePath(envPaths) : null;
+            return (
+              <LocationRow key={loc.engine}>
+                <div>
+                  <strong>{loc.engine}</strong>
+                  <div>{loc.description}</div>
+                </div>
+                {resolved && (
+                  <DirOpenBtn type="button" onClick={() => void handleOpenDir(resolved)}>
+                    <FontAwesomeIcon icon={faFolderOpen} /> 打开目录
+                  </DirOpenBtn>
+                )}
+              </LocationRow>
+            );
+          })}
+        </LocationsList>
+      </FormatDetails>
+      <FormatDetails>
         <FormatSummary>支持的格式（{SAVE_FORMATS.length}）</FormatSummary>
         <Formats aria-label="支持的格式">
           {SAVE_FORMATS.map((format) => (
@@ -242,6 +343,14 @@ const EmptyState: React.FC = () => {
           ))}
         </Formats>
       </FormatDetails>
+      {showCodeModal && (
+        <SaveCodeModal
+          onClose={() => setShowCodeModal(false)}
+          onImport={(code) => {
+            importSaveCode(code);
+          }}
+        />
+      )}
     </Wrapper>
   );
 };

@@ -13,7 +13,10 @@ use tauri::{AppHandle, Manager, State};
 
 const MAX_SYMLINK_DEPTH: usize = 16;
 const MAX_READ_AT_LEN: usize = 64 * 1024 * 1024;
+const MAX_HISTORY_BACKUPS: usize = 15;
+const BACKUP_DIR_NAME: &str = ".vngedi-backups";
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+static BACKUP_COUNTER: AtomicU64 = AtomicU64::new(0);
 static FORBIDDEN_ROOTS_CACHE: OnceLock<Vec<PathBuf>> = OnceLock::new();
 
 #[derive(Default)]
@@ -40,6 +43,25 @@ pub struct BackupResultInfo {
     pub created: Vec<String>,
     pub failed: Option<String>,
     pub error: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupEntryInfo {
+    pub path: String,
+    pub label: String,
+    pub kind: String,
+    pub size: u64,
+    pub mtime: Option<f64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnvPathsInfo {
+    pub home: Option<String>,
+    pub app_data: Option<String>,
+    pub local_app_data: Option<String>,
+    pub local_low: Option<String>,
 }
 
 fn forbidden_roots(app: &AppHandle) -> &'static [PathBuf] {
@@ -542,6 +564,10 @@ pub async fn fs_backup_file(app: AppHandle, path: String) -> Result<BackupResult
             }
         }
 
+        // Also keep a rolling snapshot history inside `<parent>/.vngedi-backups/<file_name>/`.
+        // Best-effort: if the underlying FS disallows subfolders, `.bak` / `.original.bak` still protect the user.
+        let _ = write_rolling_snapshot(&valid_src, &bytes, roots);
+
         Ok(BackupResultInfo {
             created,
             failed: None,
@@ -549,6 +575,253 @@ pub async fn fs_backup_file(app: AppHandle, path: String) -> Result<BackupResult
         })
     })
     .await
+}
+
+fn snapshot_dir_for(src: &Path) -> Option<PathBuf> {
+    let parent = src.parent()?;
+    let file_name = src.file_name()?;
+    Some(parent.join(BACKUP_DIR_NAME).join(file_name))
+}
+
+fn write_rolling_snapshot(src: &Path, bytes: &[u8], roots: &[PathBuf]) -> Result<(), String> {
+    let raw_dir = snapshot_dir_for(src).ok_or_else(|| "cannot determine backup directory".to_string())?;
+    let dir = validate_path_with_roots(&raw_dir.to_string_lossy(), roots)?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let dir = validate_path_with_roots(&dir.to_string_lossy(), roots)?;
+    let ms = std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let seq = BACKUP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let snap_raw = dir.join(format!("{ms:016}-{seq:06}.bak"));
+    let snap_path = validate_path_with_roots(&snap_raw.to_string_lossy(), roots)?;
+    write_atomic(&snap_path, bytes)?;
+
+    let mut entries: Vec<PathBuf> = fs::read_dir(&dir)
+        .map_err(|e| e.to_string())?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| {
+            p.extension().and_then(|s| s.to_str()) == Some("bak")
+                && fs::symlink_metadata(p).map(|m| m.is_file()).unwrap_or(false)
+        })
+        .collect();
+    if entries.len() > MAX_HISTORY_BACKUPS {
+        entries.sort();
+        let remove_count = entries.len() - MAX_HISTORY_BACKUPS;
+        for old in entries.into_iter().take(remove_count) {
+            if let Ok(valid_old) = validate_path_with_roots(&old.to_string_lossy(), roots) {
+                let _ = fs::remove_file(valid_old);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn meta_mtime_ms(meta: &fs::Metadata) -> Option<f64> {
+    meta.modified().ok().map(|t| match t.duration_since(UNIX_EPOCH) {
+        Ok(d) => d.as_secs_f64() * 1000.0,
+        Err(e) => -(e.duration().as_secs_f64() * 1000.0),
+    })
+}
+
+#[tauri::command]
+pub async fn fs_list_backups(app: AppHandle, path: String) -> Result<Vec<BackupEntryInfo>, String> {
+    let roots = forbidden_roots(&app);
+    run_blocking(move || {
+        let valid_src = validate_path_with_roots(&path, roots)?;
+        let mut out: Vec<BackupEntryInfo> = Vec::new();
+
+        let prev_path = format!("{path}.bak");
+        if let Ok(valid_prev) = validate_path_with_roots(&prev_path, roots) {
+            if let Ok(meta) = fs::metadata(&valid_prev) {
+                if meta.is_file() {
+                    out.push(BackupEntryInfo {
+                        path: prev_path,
+                        label: "上一次保存前 (.bak)".to_string(),
+                        kind: "latest".to_string(),
+                        size: meta.len(),
+                        mtime: meta_mtime_ms(&meta),
+                    });
+                }
+            }
+        }
+
+        let orig_path = format!("{path}.original.bak");
+        if let Ok(valid_orig) = validate_path_with_roots(&orig_path, roots) {
+            if let Ok(meta) = fs::metadata(&valid_orig) {
+                if meta.is_file() {
+                    out.push(BackupEntryInfo {
+                        path: orig_path,
+                        label: "首次修改前原档 (.original.bak)".to_string(),
+                        kind: "original".to_string(),
+                        size: meta.len(),
+                        mtime: meta_mtime_ms(&meta),
+                    });
+                }
+            }
+        }
+
+        if let Some(raw_dir) = snapshot_dir_for(&valid_src) {
+            if let Ok(dir) = validate_path_with_roots(&raw_dir.to_string_lossy(), roots) {
+                if let Ok(read) = fs::read_dir(&dir) {
+                    let mut snaps: Vec<(String, BackupEntryInfo)> = Vec::new();
+                    for entry in read.flatten() {
+                        let p = entry.path();
+                        if p.extension().and_then(|s| s.to_str()) != Some("bak") {
+                            continue;
+                        }
+                        let Ok(valid_p) = validate_path_with_roots(&p.to_string_lossy(), roots) else {
+                            continue;
+                        };
+                        let Ok(meta) = fs::symlink_metadata(&valid_p) else { continue };
+                        if !meta.is_file() {
+                            continue;
+                        }
+                        let name = valid_p
+                            .file_name()
+                            .map(|s| s.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        snaps.push((
+                            name.clone(),
+                            BackupEntryInfo {
+                                path: valid_p.to_string_lossy().into_owned(),
+                                label: format!("历史快照 ({name})"),
+                                kind: "snapshot".to_string(),
+                                size: meta.len(),
+                                mtime: meta_mtime_ms(&meta),
+                            },
+                        ));
+                    }
+                    snaps.sort_by(|a, b| b.0.cmp(&a.0));
+                    out.extend(snaps.into_iter().map(|(_, info)| info));
+                }
+            }
+        }
+
+        Ok(out)
+    })
+    .await
+}
+
+fn path_eq(a: &Path, b: &Path) -> bool {
+    let mut ai = a.components();
+    let mut bi = b.components();
+    loop {
+        match (ai.next(), bi.next()) {
+            (Some(ac), Some(bc)) if component_eq(ac, bc) => {}
+            (None, None) => return true,
+            _ => return false,
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn fs_restore_backup(
+    app: AppHandle,
+    target_path: String,
+    backup_path: String,
+) -> Result<(), String> {
+    let roots = forbidden_roots(&app);
+    run_blocking(move || {
+        let valid_target = validate_path_with_roots(&target_path, roots)?;
+        let valid_backup = validate_path_with_roots(&backup_path, roots)?;
+
+        // Derive expected paths from `valid_target` so casing/symlinks stay consistent.
+        let target_str = valid_target.to_string_lossy();
+        let prev_expected = normalize_lexical(Path::new(&format!("{target_str}.bak")));
+        let orig_expected = normalize_lexical(Path::new(&format!("{target_str}.original.bak")));
+        let snap_dir = snapshot_dir_for(&valid_target).map(|d| normalize_lexical(&d));
+        let backup_norm = normalize_lexical(&valid_backup);
+        let allowed = path_eq(&backup_norm, &prev_expected)
+            || path_eq(&backup_norm, &orig_expected)
+            || snap_dir
+                .as_ref()
+                .map(|d| {
+                    backup_norm
+                        .parent()
+                        .map(|p| path_eq(&normalize_lexical(p), d))
+                        .unwrap_or(false)
+                        && backup_norm.extension().and_then(|s| s.to_str()) == Some("bak")
+                })
+                .unwrap_or(false);
+        if !allowed {
+            return Err("只能从当前存档对应的备份文件恢复".to_string());
+        }
+        let backup_meta = fs::symlink_metadata(&valid_backup).map_err(|e| e.to_string())?;
+        if !backup_meta.is_file() {
+            return Err("所选备份不是普通文件".to_string());
+        }
+
+        let backup_bytes = fs::read(&valid_backup).map_err(|e| e.to_string())?;
+        // Snapshot the current target first so restoring is itself undoable.
+        if let Ok(current_bytes) = fs::read(&valid_target) {
+            let _ = write_rolling_snapshot(&valid_target, &current_bytes, roots);
+        }
+        write_atomic(&valid_target, &backup_bytes)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn fs_env_paths(app: AppHandle) -> EnvPathsInfo {
+    let resolver = app.path();
+    let home = resolver.home_dir().ok().map(|p| p.to_string_lossy().into_owned());
+    let app_data = resolver.data_dir().ok().map(|p| p.to_string_lossy().into_owned());
+    let local_app_data = resolver.local_data_dir().ok().map(|p| p.to_string_lossy().into_owned());
+    #[cfg(windows)]
+    let local_low = home.as_ref().map(|h| {
+        PathBuf::from(h)
+            .join("AppData")
+            .join("LocalLow")
+            .to_string_lossy()
+            .into_owned()
+    });
+    #[cfg(not(windows))]
+    let local_low: Option<String> = None;
+    EnvPathsInfo {
+        home,
+        app_data,
+        local_app_data,
+        local_low,
+    }
+}
+
+#[tauri::command]
+pub async fn fs_open_dir(app: AppHandle, path: String) -> Result<(), String> {
+    let roots = forbidden_roots(&app);
+    let valid = run_blocking(move || {
+        let valid = validate_path_with_roots(&path, roots)?;
+        let meta = fs::metadata(&valid).map_err(|e| e.to_string())?;
+        if !meta.is_dir() {
+            return Err("目标路径不是文件夹".to_string());
+        }
+        Ok::<PathBuf, String>(valid)
+    })
+    .await?;
+
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer")
+            .arg(&valid)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&valid)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&valid)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]

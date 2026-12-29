@@ -205,6 +205,12 @@ export interface SaveFormat<S = any> {
   /** `password` is for saves that are encrypted; such a read throws a PasswordRequiredError when it's missing or wrong. */
   read(filePath: string, options?: { password?: string }): Promise<LoadedSave<S>>;
   write(filePath: string, save: LoadedSave<S>): Promise<void>;
+  /**
+   * Optional lossless round-trip verification run on open. Returns a human-readable
+   * warning string when the file cannot be re-serialized cleanly (putting the editor
+   * into read-only protection mode to prevent corruption), or null when safe.
+   */
+  roundTripCheck?(loaded: LoadedSave<S>): Promise<string | null> | string | null;
   loadDatabase(saveFilePath: string): Promise<DatabaseResult>;
   /** Game folder name derived from the save path, or null if it can't be determined. */
   gameName(saveFilePath: string): string | null;

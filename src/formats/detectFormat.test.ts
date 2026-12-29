@@ -22,6 +22,19 @@ describe('detectFormat', () => {
     files.set('/game/readme.oddext', new TextEncoder().encode('Just some notes, not a save.'));
     expect(await detectFormat('/game/readme.oddext')).toBeUndefined();
   });
+
+  it('routes .sav files accurately across Tyrano, GVAS, and Wolf RPG fallback', async () => {
+    files.set('/game/tyrano.sav', new TextEncoder().encode(encodeURIComponent(JSON.stringify({ data: [{ stat: { f: { gold: 1 } } }] }))));
+    expect((await detectFormat('/game/tyrano.sav'))?.id).toBe('tyrano');
+
+    const gvas = new Uint8Array(20);
+    gvas.set([0x47, 0x56, 0x41, 0x53]); // "GVAS"
+    files.set('/game/unreal.sav', gvas);
+    expect((await detectFormat('/game/unreal.sav'))?.id).toBe('gvas');
+
+    files.set('/game/SaveData01.sav', new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08]));
+    expect((await detectFormat('/game/SaveData01.sav'))?.id).toBe('wolf');
+  });
 });
 
 describe('saveFileFilters', () => {

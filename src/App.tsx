@@ -14,6 +14,7 @@ import ScrollToTop from './components/ScrollToTop';
 import UpdateNotifier from './components/UpdateNotifier';
 import DiskChangeNotice from './components/DiskChangeNotice';
 import DialogHost from './components/DialogHost';
+import QuickJumpModal from './components/QuickJumpModal';
 import { ToastContainer } from 'react-toastify';
 import "react-toastify/dist/ReactToastify.css";
 
@@ -60,6 +61,7 @@ function initialDarkMode(): boolean {
 const App: React.FC = () => {
   const [isDarkMode, setIsDarkMode] = useState(initialDarkMode);
   const [selectedContent, setSelectedContent] = useState<string>('Party');
+  const [showQuickJump, setShowQuickJump] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
 
   const toggleTheme = () => {
@@ -78,7 +80,7 @@ const App: React.FC = () => {
       <ContentProvider>
         <WindowEvents />
         <UpdateNotifier />
-        <Hotkeys>
+        <Hotkeys onQuickJump={() => setShowQuickJump(true)}>
           <AppContainer>
             <Header toggleTheme={toggleTheme} isDarkMode={isDarkMode} />
             <SidebarContainer>
@@ -92,6 +94,12 @@ const App: React.FC = () => {
             </MainContentContainer>
           </AppContainer>
         </Hotkeys>
+        {showQuickJump && (
+          <QuickJumpModal
+            onClose={() => setShowQuickJump(false)}
+            onJump={(page) => setSelectedContent(page)}
+          />
+        )}
       </ContentProvider>
       <ToastContainer theme={isDarkMode ? 'dark' : 'light'} />
       <DialogHost />

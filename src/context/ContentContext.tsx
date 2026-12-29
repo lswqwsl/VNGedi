@@ -1,5 +1,6 @@
 import React, { createContext, useState, ReactNode } from 'react';
 import { GameDatabase, RelatedFile, SaveFormat } from '../formats';
+import { SaveCodeEncoding } from '../utils/saveCode';
 
 export interface ContentType {
   /** Format of the open file; its `editor` reads/writes the save data below. */
@@ -31,6 +32,10 @@ export interface ContentType {
   loadVersion?: number;
   /** Other files of this game that can be opened from here (Ren'Py's persistent). */
   related?: RelatedFile[];
+  /** Non-empty when round-trip verification failed: blocks overwriting the original file. */
+  readOnlyReason?: string;
+  /** Present when opened from a pasted save code string instead of a disk file. */
+  saveCode?: { encoding: SaveCodeEncoding; isSugarCube: boolean };
 }
 
 interface ContentContextType {

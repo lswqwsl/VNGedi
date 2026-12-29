@@ -306,6 +306,43 @@ const NamedVariablesContent: React.FC = () => {
     [picked, save, tree, updateSave],
   );
 
+  const applyMathToPicked = useCallback(
+    (op: 'add' | 'sub' | 'mul', operand: number) => {
+      if (!tree || !save) return;
+      let applied = 0;
+      let skipped = 0;
+      const nextSave = picked.reduce((next, row) => {
+        if (row.node.editable !== 'number' || typeof row.value !== 'number') {
+          skipped++;
+          return next;
+        }
+        const raw = op === 'add' ? row.value + operand : op === 'sub' ? row.value - operand : row.value * operand;
+        if (!Number.isFinite(raw)) {
+          skipped++;
+          return next;
+        }
+        const val = row.node.integer ? Math.round(raw) : raw;
+        if (row.node.integer && !Number.isSafeInteger(val)) {
+          skipped++;
+          return next;
+        }
+        try {
+          const updated = tree.setValue(next, row.node, val);
+          applied++;
+          return updated;
+        } catch {
+          skipped++;
+          return next;
+        }
+      }, save);
+      if (applied > 0) updateSave(() => nextSave);
+      if (skipped > 0) {
+        toast.info(`已修改 ${applied} 项，跳过 ${skipped} 项（非数字、溢出或只读）。`, { position: 'bottom-right', autoClose: 3000 });
+      }
+    },
+    [picked, save, tree, updateSave],
+  );
+
   return (
     <>
       {picked.length > 0 && (
@@ -313,6 +350,7 @@ const NamedVariablesContent: React.FC = () => {
           nodes={picked.map((row) => row.node)}
           itemName="变量"
           onApply={applyToPicked}
+          onMath={applyMathToPicked}
           onClear={() => setSelected(new Set())}
         />
       )}

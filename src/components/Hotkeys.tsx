@@ -1,5 +1,5 @@
 import React, { ReactNode, useEffect, useRef } from 'react';
-import { useFileUpload, useReload, useSave } from '../hooks/useActions';
+import { useFileUpload, useReload, useSave, useSaveAs } from '../hooks/useActions';
 import { useRedo, useUndo } from '../hooks/useHistory';
 import { isNotesDialogOpen } from '../utils/dialogs';
 
@@ -14,19 +14,20 @@ const inTextField = () => {
   return element instanceof HTMLElement && element.isContentEditable;
 };
 
-const Hotkeys: React.FC<{ children: ReactNode }> = ({ children }) => {
+const Hotkeys: React.FC<{ children: ReactNode; onQuickJump?: () => void }> = ({ children, onQuickJump }) => {
   const uploadFile = useFileUpload();
   const reload = useReload();
   const save = useSave();
+  const saveAs = useSaveAs();
   const undo = useUndo();
   const redo = useRedo();
 
-  const actionsRef = useRef({ uploadFile, reload, save, undo, redo });
-  actionsRef.current = { uploadFile, reload, save, undo, redo };
+  const actionsRef = useRef({ uploadFile, reload, save, saveAs, undo, redo, onQuickJump });
+  actionsRef.current = { uploadFile, reload, save, saveAs, undo, redo, onQuickJump };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isNotesDialogOpen()) return;
+      if (isNotesDialogOpen() || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
       const key = event.key.toLowerCase();
       const actions = actionsRef.current;
@@ -37,9 +38,15 @@ const Hotkeys: React.FC<{ children: ReactNode }> = ({ children }) => {
       } else if (key === 'r' && !event.shiftKey) {
         event.preventDefault();
         actions.reload();
+      } else if (key === 's' && event.shiftKey) {
+        event.preventDefault();
+        actions.saveAs();
       } else if (key === 's' && !event.shiftKey) {
         event.preventDefault();
         actions.save();
+      } else if (key === 'k' && !event.shiftKey) {
+        event.preventDefault();
+        actions.onQuickJump?.();
       } else if (key === 'z') {
         if (inTextField()) return;
         event.preventDefault();

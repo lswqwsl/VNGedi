@@ -1,3 +1,4 @@
+import { applyXorByte, detectXorJson } from '../codecs';
 import { CipherKind, detectCiphers, encryptFor } from './cipher';
 import { JDoc, parseDoc, sameNode } from './doc';
 import { candidatePasswords, PasswordRequiredError } from './es3crypto';
@@ -29,6 +30,8 @@ export interface JsonSave {
   cipher?: CipherKind;
   /** Whether the encrypted file had a BOM before its content (Easy Save's is raw binary, with no BOM of its own). */
   outerBom?: boolean;
+  /** Single-byte XOR key (1..255) for obfuscated JSON saves, re-applied on write. */
+  xorKey?: number;
 }
 
 /** What is known when opening a file, to find the password of an encrypted one. */
@@ -153,6 +156,11 @@ export async function parseJsonBytes(bytes: Uint8Array, { password, filePath, re
   try {
     return await parsePlainBytes(bytes);
   } catch (error) {
+    // Not plain JSON, try single-byte XOR auto-detection before password ciphers.
+    const xored = detectXorJson(bytes);
+    if (xored) {
+      return parseJsonSave(xored.text, { bytes, xorKey: xored.key });
+    }
     const ciphers = detectCiphers(bytes);
     if (ciphers.length === 0) throw error;
     // Not plain JSON, but the shape of an encrypted save: try the password/key, or the usual ones.
@@ -175,6 +183,7 @@ export async function parseJsonBytes(bytes: Uint8Array, { password, filePath, re
 export async function serializeJsonBytes(save: JsonSave): Promise<Uint8Array> {
   if (save.doc.text === save.loaded.text && save.bytes) return save.bytes;
   const plain = await serializePlain(save);
+  if (save.xorKey !== undefined) return applyXorByte(plain, save.xorKey);
   return save.password !== undefined && save.cipher ? encryptFor(save.cipher, plain, save.password, !!save.outerBom) : plain;
 }
 

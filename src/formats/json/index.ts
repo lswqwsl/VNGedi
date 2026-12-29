@@ -2,6 +2,7 @@ import { readBinary, writeBinary } from '../../utils/fileUtils';
 import { readSetting, writeSetting } from '../../utils/storage';
 import { fileNameFromPath, hasExtension, pathSegments } from '../../utils/path';
 import { NamedVariable, SaveEditor, SaveFormat, TreeNode } from '../types';
+import { detectXorJson } from '../codecs';
 import { looksLikeEncryptedSave } from './cipher';
 import { naninovelVariables } from './naninovel';
 import { JsonSave, looksLikeJsonBytes, parseJsonBytes, sameJsonData, serializeJsonBytes } from './save';
@@ -132,7 +133,7 @@ export const jsonFormat: SaveFormat<JsonSave> = {
   matches: (filePath) => hasExtension(filePath, JSON_EXTENSIONS),
   // A save kept as plain JSON/XML text, or encrypted, under some other extension: this is the
   // fallback format for that, tried only once no extension matches any format (see detectFormat).
-  sniff: (bytes) => looksLikeJsonBytes(bytes) || looksLikeEncryptedSave(bytes),
+  sniff: (bytes) => looksLikeJsonBytes(bytes) || detectXorJson(bytes) !== null || looksLikeEncryptedSave(bytes),
   pages: ['Variables', 'Advanced'],
 
   async read(filePath, options) {
@@ -143,6 +144,16 @@ export const jsonFormat: SaveFormat<JsonSave> = {
 
   async write(filePath, { data }) {
     await writeBinary(filePath, await serializeJsonBytes(data));
+  },
+
+  async roundTripCheck(loaded) {
+    try {
+      const encoded = await serializeJsonBytes({ ...loaded.data, bytes: undefined });
+      await parseJsonBytes(encoded, { password: loaded.data.password });
+      return null;
+    } catch (error) {
+      return `JSON 往返校验失败：${error instanceof Error ? error.message : String(error)}`;
+    }
   },
 
   // Names come from the save itself.

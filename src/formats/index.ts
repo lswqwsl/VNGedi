@@ -6,6 +6,10 @@ import { xpFormat } from './xp';
 import { renpyFormat } from './renpy';
 import { renpyPersistentFormat } from './renpy/persistent';
 import { sugarcubeFormat } from './sugarcube';
+import { tyranoFormat } from './tyrano';
+import { kirikiriFormat } from './kirikiri';
+import { iniFormat } from './ini';
+import { gvasFormat } from './gvas';
 import { jsonFormat } from './json';
 import { rm2kFormat } from './rm2k';
 import { wolfFormat } from './wolf';
@@ -22,7 +26,7 @@ export * from './types';
  *
  * 一个新格式要进入这一组，只需把自己的 id 加进来，不用改 UI。
  */
-export const PRIMARY_FORMAT_IDS: readonly string[] = ['renpy', 'renpy-persistent', 'sugarcube', 'json'];
+export const PRIMARY_FORMAT_IDS: readonly string[] = ['renpy', 'renpy-persistent', 'sugarcube', 'tyrano', 'kirikiri', 'json'];
 
 /** 这一组在「打开」对话框里显示的名字。 */
 export const PRIMARY_GROUP_LABEL = '视觉小说存档';
@@ -38,6 +42,10 @@ const RAW_FORMATS: readonly SaveFormat[] = [
   renpyFormat,
   renpyPersistentFormat,
   sugarcubeFormat,
+  tyranoFormat,
+  kirikiriFormat,
+  iniFormat,
+  gvasFormat,
   wolfFormat,
   jsonFormat,
   rm2kFormat,
@@ -78,7 +86,13 @@ export async function detectFormat(filePath: string): Promise<SaveFormat | undef
   const candidates = SAVE_FORMATS.filter((format) => format.matches(filePath));
   if (candidates.length === 1) return candidates[0];
   const bytes = await readBinary(filePath);
-  if (candidates.length > 1) return candidates.find((format) => format.sniff?.(bytes)) ?? candidates[0];
+  if (candidates.length > 1) {
+    return (
+      candidates.find((format) => format.sniff?.(bytes)) ??
+      candidates.find((format) => !format.sniff) ??
+      candidates[0]
+    );
+  }
   return SAVE_FORMATS.find((format) => format.sniff?.(bytes));
 }
 

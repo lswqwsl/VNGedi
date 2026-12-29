@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { QuantityInput } from '../styles/ItemsContentStyles';
 import { TreeNode, TreeValue } from '../formats';
@@ -72,6 +72,8 @@ export function kindsOf(nodes: Pick<TreeNode, 'editable' | 'type'>[]): { kinds: 
   return { kinds: [...kinds], convertible, locked };
 }
 
+export type BatchMathOp = 'set' | 'add' | 'sub' | 'mul';
+
 interface BatchValueBarProps {
   /** The picked rows. */
   nodes: TreeNode[];
@@ -79,6 +81,8 @@ interface BatchValueBarProps {
   itemName?: string;
   /** Sets every picked row to `value` (rows that can't take it are skipped). */
   onApply: (value: TreeValue) => void;
+  /** Optional relative math transform (when `op !== 'set'`). */
+  onMath?: (op: Exclude<BatchMathOp, 'set'>, operand: number) => void;
   onClear: () => void;
 }
 
@@ -87,18 +91,22 @@ interface BatchValueBarProps {
  * one value to give them all — the way to unlock a few hundred flags or
  * gallery entries without editing them one by one.
  */
-const BatchValueBar: React.FC<BatchValueBarProps> = ({ nodes, itemName = '行', onApply, onClear }) => {
+const BatchValueBar: React.FC<BatchValueBarProps> = ({ nodes, itemName = '行', onApply, onMath, onClear }) => {
   const { kinds, convertible, locked } = kindsOf(nodes);
   const [draft, setDraft] = useState('');
+  const [mathOp, setMathOp] = useState<BatchMathOp>('set');
   /** The type to give None rows when nothing else is picked. */
   const [noneKind, setNoneKind] = useState<Kind>('boolean');
   const writable = nodes.length - locked;
 
   const kind: Kind | null = kinds.length === 1 ? kinds[0] : kinds.length === 0 && convertible > 0 ? noneKind : null;
+  useEffect(() => {
+    if (kind !== 'number' || !onMath) setMathOp('set');
+  }, [kind, onMath, nodes.length]);
   const tooManyKinds = kinds.length > 1;
   const nothingWritable = writable === 0;
 
-  const requireInteger = kind === 'number' && nodes.some((n) => n.editable === 'number' && n.integer);
+  const requireInteger = kind === 'number' && mathOp === 'set' && nodes.some((n) => n.editable === 'number' && n.integer);
   const numeric = (text: string) => {
     const trimmed = text.trim();
     if (!(requireInteger ? INTEGER : NUMBER).test(trimmed)) return false;
@@ -112,6 +120,7 @@ const BatchValueBar: React.FC<BatchValueBarProps> = ({ nodes, itemName = '行', 
   const applyText = () => {
     if (!valid || !kind) return;
     if (kind === 'string') onApply(draft);
+    else if (mathOp !== 'set' && onMath) onMath(mathOp, Number(draft.trim()));
     else onApply(Number(draft.trim()));
     setDraft('');
   };
@@ -148,14 +157,26 @@ const BatchValueBar: React.FC<BatchValueBarProps> = ({ nodes, itemName = '行', 
             </>
           ) : (
             <>
+              {kind === 'number' && onMath && (
+                <KindSelect
+                  aria-label="批量计算方式"
+                  value={mathOp}
+                  onChange={(event) => setMathOp(event.target.value as BatchMathOp)}
+                >
+                  <option value="set">设为</option>
+                  <option value="add">增加 (+)</option>
+                  <option value="sub">减少 (-)</option>
+                  <option value="mul">乘以 (×)</option>
+                </KindSelect>
+              )}
               <QuantityInput
                 type="text"
                 inputMode={kind === 'number' ? 'decimal' : 'text'}
                 value={draft}
                 $changed={false}
-                placeholder={kind === 'number' ? '全部设为…' : '全部设为文本…'}
+                placeholder={kind === 'number' ? (mathOp === 'set' ? '全部设为…' : '输入数值…') : '全部设为文本…'}
                 aria-label={`要把选中的${itemName}设为的值`}
-                title={valid || !draft.trim() ? undefined : kind === 'number' ? '请输入数字' : '请输入整数'}
+                title={valid || !draft.trim() ? undefined : kind === 'number' ? (requireInteger ? '请输入整数' : '请输入数字') : undefined}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') applyText();

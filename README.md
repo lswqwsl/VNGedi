@@ -63,9 +63,13 @@ Ren'Py、Naninovel、Unity（Easy Save / 通用 JSON）、以及 Twine/SugarCube
 |---|---|
 | **Ren'Py 7 / 8** | `1-1-LT1.save`、`auto-1-LT1.save`、`quick-1-LT1.save`……（zip 存档，变量按名称列出） |
 | **Ren'Py 持久数据** | `persistent`（画廊、CG、成就的解锁状态） |
-| **HTML 视觉小说（Twine / SugarCube 2）** | `<游戏名>-<日期>.save`，由游戏内 **Saves → Save to Disk** 导出 |
+| **HTML 视觉小说（Twine / SugarCube 2）** | `<游戏名>-<日期>.save`，以及粘贴剪贴板存档码编辑 |
+| **TyranoScript / TyranoBuilder** | `.sav`（URL 编码或纯 JSON，含 `f.*` / `sf.*` 变量与缩略图） |
+| **吉里吉里 / KiriKiri Z / KAG** | `.ksd`（明文 UTF-16LE/UTF-8 及 Mode 0 / 1 / 2 混淆/zlib 压缩） |
 | **Naninovel（Unity）** | `GameSave001.json` / `.nson`、`GameQuickSave001`、`GameAutoSave001`、`GlobalSave` |
-| **Unity Easy Save 与通用 JSON** | `SaveFile.es3`（含带密码加密的）、`save.json`、`slot1.json`……；游戏自有扩展名下的纯 JSON 也能按内容识别 |
+| **Unity Easy Save 与通用 JSON** | `SaveFile.es3`（含加密与单字节 XOR 自动识别）、`save.json`、`slot1.json`…… |
+| **GameMaker / Godot 配置存档** | `.ini` / `.cfg`（保留注释与换行，支持 Godot Variant 文本） |
+| **Unreal Engine 4 / 5（GVAS）** | `.sav`（无损解析标量、字符串与可识别结构体，未改字节原样保留） |
 
 ### 附带支持（继承而来，逐步收拢）
 

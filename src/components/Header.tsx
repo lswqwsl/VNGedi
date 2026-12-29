@@ -1,12 +1,33 @@
-import React from 'react';
+import React, { useState } from 'react';
 import styled from 'styled-components';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowsRotate, faFileUpload, faRotateLeft, faRotateRight, faSave, faSun, faMoon } from '@fortawesome/free-solid-svg-icons';
-import { useFileUpload, useReload, useSave } from '../hooks/useActions';
+import {
+  faArrowsRotate,
+  faClockRotateLeft,
+  faCodeCompare,
+  faCopy,
+  faFileExport,
+  faFileUpload,
+  faMoon,
+  faRotateLeft,
+  faRotateRight,
+  faSave,
+  faSun,
+} from '@fortawesome/free-solid-svg-icons';
+import {
+  useCompareWithFile,
+  useCopySaveCode,
+  useFileUpload,
+  useReload,
+  useRestoreBackup,
+  useSave,
+  useSaveAs,
+} from '../hooks/useActions';
 import { canRedo, canUndo } from '../hooks/useSaveEditor';
 import { useRedo, useUndo } from '../hooks/useHistory';
 import { useContent } from '../context/ContentContext';
 import Tooltip from './Tooltip';
+import BackupHistoryModal from './BackupHistoryModal';
 
 const HeaderContainer = styled.div`
   grid-column: 1 / span 2;
@@ -39,6 +60,16 @@ const Unsaved = styled.span`
   font-weight: 600;
   background-color: ${({ theme }) => theme.changedBackground};
   border: 1px solid ${({ theme }) => theme.changedBorder};
+`;
+
+const ReadOnlyBadge = styled.span`
+  margin-left: 10px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background-color: #c2553a;
 `;
 
 const IconButton = styled.button<{ $disabled?: boolean }>`
@@ -80,13 +111,19 @@ interface HeaderProps {
 const Header: React.FC<HeaderProps> = ({ toggleTheme, isDarkMode }) => {
   const uploadFile = useFileUpload();
   const save = useSave();
+  const saveAs = useSaveAs();
+  const compareWith = useCompareWithFile();
+  const restoreBackup = useRestoreBackup();
+  const copySaveCode = useCopySaveCode();
   const reload = useReload();
   const undo = useUndo();
   const redo = useRedo();
   const { content } = useContent();
+  const [showBackups, setShowBackups] = useState(false);
   const undoable = canUndo(content);
   const redoable = canRedo(content);
   const hasFile = !!content.filePath;
+  const hasSave = !!content.format && !!content.saveData;
 
   return (
     <HeaderContainer>
@@ -97,6 +134,7 @@ const Header: React.FC<HeaderProps> = ({ toggleTheme, isDarkMode }) => {
       </IconButton>
       <FileName title={content.filePath}>
         {content.fileName ? `${content.fileName} | ${content.gameName}` : ''}
+        {content.readOnlyReason && <ReadOnlyBadge title={content.readOnlyReason}>只读保护</ReadOnlyBadge>}
         {content.dirty && <Unsaved title="改动尚未保存（按 Ctrl+S 保存）">● 未保存</Unsaved>}
       </FileName>
       <IconButton
@@ -119,14 +157,52 @@ const Header: React.FC<HeaderProps> = ({ toggleTheme, isDarkMode }) => {
           <FontAwesomeIcon icon={faRotateRight} />
         </Tooltip>
       </IconButton>
+      {content.saveCode ? (
+        <IconButton onClick={copySaveCode} aria-label="复制存档码">
+          <Tooltip text='复制修改后的存档码' width='400%' placement='bottom' fontSize='12px'>
+            <FontAwesomeIcon icon={faCopy} />
+          </Tooltip>
+        </IconButton>
+      ) : (
+        <IconButton
+          $disabled={!hasFile || !!content.readOnlyReason}
+          disabled={!hasFile || !!content.readOnlyReason}
+          onClick={hasFile && !content.readOnlyReason ? save : undefined}
+          aria-label="保存文件"
+        >
+          <Tooltip text={content.readOnlyReason ? '只读保护中，请使用另存为' : '保存文件 (Ctrl+S)'} width='350%' placement='bottom' fontSize='12px'>
+            <FontAwesomeIcon icon={faSave} />
+          </Tooltip>
+        </IconButton>
+      )}
+      <IconButton
+        $disabled={!hasSave}
+        disabled={!hasSave}
+        onClick={hasSave ? saveAs : undefined}
+        aria-label="另存为"
+      >
+        <Tooltip text='另存为 (Ctrl+Shift+S)' width='380%' placement='bottom' fontSize='12px'>
+          <FontAwesomeIcon icon={faFileExport} />
+        </Tooltip>
+      </IconButton>
+      <IconButton
+        $disabled={!hasSave}
+        disabled={!hasSave}
+        onClick={hasSave ? compareWith : undefined}
+        aria-label="对比旧存档"
+      >
+        <Tooltip text='选择旧存档对比' width='360%' placement='bottom' fontSize='12px'>
+          <FontAwesomeIcon icon={faCodeCompare} />
+        </Tooltip>
+      </IconButton>
       <IconButton
         $disabled={!hasFile}
         disabled={!hasFile}
-        onClick={hasFile ? save : undefined}
-        aria-label="保存文件"
+        onClick={hasFile ? () => setShowBackups(true) : undefined}
+        aria-label="备份历史与恢复"
       >
-        <Tooltip text='保存文件 (Ctrl+S)' width='300%' placement='bottom' fontSize='12px'>
-          <FontAwesomeIcon icon={faSave} />
+        <Tooltip text='备份历史与恢复' width='360%' placement='bottom' fontSize='12px'>
+          <FontAwesomeIcon icon={faClockRotateLeft} />
         </Tooltip>
       </IconButton>
       <SwitchButton onClick={toggleTheme} aria-label="切换主题">
@@ -146,6 +222,13 @@ const Header: React.FC<HeaderProps> = ({ toggleTheme, isDarkMode }) => {
           <FontAwesomeIcon icon={faArrowsRotate} />
         </Tooltip>
       </IconButton>
+      {showBackups && content.filePath && (
+        <BackupHistoryModal
+          filePath={content.filePath}
+          onClose={() => setShowBackups(false)}
+          onRestore={restoreBackup}
+        />
+      )}
     </HeaderContainer>
   );
 };

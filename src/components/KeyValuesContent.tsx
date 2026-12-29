@@ -364,6 +364,46 @@ const KeyValuesContent: React.FC = () => {
     [originValues],
   );
 
+  const applyMathToPicked = useCallback(
+    (op: 'add' | 'sub' | 'mul', operand: number) => {
+      if (!tree || !save) return;
+      let applied = 0;
+      let skipped = 0;
+      const nextSave = picked.reduce((next, row) => {
+        const targets = row.slots && row.slots.length > 0 ? row.slots.map((s) => s.node) : [row.node];
+        let acc = next;
+        for (const node of targets) {
+          if (node.editable !== 'number' || typeof node.value !== 'number') {
+            skipped++;
+            continue;
+          }
+          const raw = op === 'add' ? node.value + operand : op === 'sub' ? node.value - operand : node.value * operand;
+          if (!Number.isFinite(raw)) {
+            skipped++;
+            continue;
+          }
+          const val = node.integer ? Math.round(raw) : raw;
+          if (node.integer && !Number.isSafeInteger(val)) {
+            skipped++;
+            continue;
+          }
+          try {
+            acc = tree.setValue(acc, node, val);
+            applied++;
+          } catch {
+            skipped++;
+          }
+        }
+        return acc;
+      }, save);
+      if (applied > 0) updateSave(() => nextSave);
+      if (skipped > 0) {
+        toast.info(`已修改 ${applied} 项，跳过 ${skipped} 项（非数字、溢出或只读）。`, { position: 'bottom-right', autoClose: 3000 });
+      }
+    },
+    [picked, save, tree, updateSave],
+  );
+
   const chips = CATEGORIES.filter((info) => counts.has(info.id));
 
   if (all.length === 0) {
@@ -418,7 +458,13 @@ const KeyValuesContent: React.FC = () => {
         改错了按 <kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销。
       </Hint>
       {picked.length > 0 && (
-        <BatchValueBar nodes={picked.map((row) => row.node)} itemName="数值" onApply={applyToPicked} onClear={() => setSelected(new Set())} />
+        <BatchValueBar
+          nodes={picked.map((row) => row.node)}
+          itemName="数值"
+          onApply={applyToPicked}
+          onMath={applyMathToPicked}
+          onClear={() => setSelected(new Set())}
+        />
       )}
       <DataTable
         stateKey="key-values"
