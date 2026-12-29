@@ -1,11 +1,11 @@
 {
-  "version": "0.10.0",
-  "notes": "VNGedi v0.10.0\n\n### 新增支持引擎\n- TyranoScript / TyranoBuilder（.sav）\n- 吉里吉里 / KiriKiri Z / KAG（.ksd，明文与 Mode 0/1/2）\n- GameMaker / Godot 配置存档（.ini / .cfg）\n- Unreal Engine 4 / 5 GVAS（.sav，无损字节修补与位宽保护）\n- 通用编解码与 Unity 单字节 XOR / 单文件扫密增强\n\n### 安全与实用功能\n- 往返校验与只读保护、滚动历史备份与一键恢复\n- 另存为（Ctrl+Shift+S）、显式旧存档对比、粘贴存档码编辑\n- 「我的存档在哪？」引导面板、快速跳转（Ctrl+K）、批量相对运算",
-  "pub_date": "2026-12-29T09:23:57Z",
+  "version": "0.10.2",
+  "notes": "VNGedi v0.10.2\n\n### 紧急修复\n- 恢复 src-tauri/capabilities/default.json 中的 core:window:allow-destroy 权限，修复点击窗口右上角 × 无法关闭程序的 bug。\n- 新增回归测试 src/windowClosePermission.test.ts。\n\n### 同时包含\n- 合并 Dependabot PR #9（Cargo 依赖小版本/补丁，含 tauri 2.12.2）与 PR #1（GitHub Actions 升级至 Node 24 兼容版本）。\n- 全面更新 README.md、README.en.md、CHANGELOG.md、docs/USAGE.md、docs/vng-format.md、CONTRIBUTING.md，并新增交接维护说明 docs/HANDOVER.md。",
+  "pub_date": "2026-12-29T09:45:22Z",
   "platforms": {
     "windows-x86_64": {
       "signature": "",
-      "url": "https://github.com/lswqwsl/VNGedi/releases/download/v0.10.0/VNGedi_0.10.0_x64-setup.exe"
+      "url": "https://github.com/lswqwsl/VNGedi/releases/download/v0.10.2/VNGedi_0.10.2_x64-setup.exe"
     }
   }
 }
