@@ -3,7 +3,17 @@
 所有值得注意的改动都记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.10.2] - 2026-12-29
+
+### 修复
+
+- **严重**：恢复 `src-tauri/capabilities/default.json` 中的 `core:window:allow-destroy` 权限，修复点击窗口右上角 **×** 无法关闭程序的 bug（Tauri 2 的 `onCloseRequested` 未阻止关闭时会调用 `plugin:window|destroy`，此前安全收紧时误删了该权限）。
+- 新增回归测试 `src/windowClosePermission.test.ts`，防止后续误删 `core:window:allow-destroy`。
+- 在 [docs/HANDOVER.md](docs/HANDOVER.md) 中补充该 Tauri 2 权限陷阱说明。
+
 ## [0.10.1] - 2026-12-29
+
+*(已合并依赖与文档更新，被 `v0.10.2` 取代发布)*
 
 ### 变更
 
@@ -69,6 +79,7 @@
 
 更早的版本请见 [GitHub Releases](https://github.com/lswqwsl/VNGedi/releases)。
 
+[0.10.2]: https://github.com/lswqwsl/VNGedi/releases/tag/v0.10.2
 [0.10.1]: https://github.com/lswqwsl/VNGedi/releases/tag/v0.10.1
 [0.10.0]: https://github.com/lswqwsl/VNGedi/releases/tag/v0.10.0
 [0.9.2]: https://github.com/lswqwsl/VNGedi/releases/tag/v0.9.2

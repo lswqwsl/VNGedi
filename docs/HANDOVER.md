@@ -2,7 +2,7 @@
 
 本文档面向后续维护者（或接手的开发者 / AI 代理），记录项目当前状态、关键架构决策、安全边界、发版踩坑记录与后续演进建议，避免重复排查历史问题。
 
-> 更新日期：2026-12-29 · 对应版本：`v0.10.1` · 仓库：`https://github.com/lswqwsl/VNGedi`
+> 更新日期：2026-12-29 · 对应版本：`v0.10.2` · 仓库：`https://github.com/lswqwsl/VNGedi`
 
 ---
 
@@ -74,7 +74,8 @@
 
 - `src-tauri/Cargo.toml`：发布版默认不开启 `devtools` feature。
 - `src-tauri/tauri.conf.json`：已配置显式 CSP（仅允许 `'self'`、内联样式、`data:`/`blob:` 图片字体与 `ipc:` 连接）。
-- `src-tauri/capabilities/default.json`：已移除宽泛 `fs:*` 与重复/未用权限，仅保留 `core:default`、`updater:default`、`dialog:allow-open`、`dialog:default`、`opener:default`。
+- `src-tauri/capabilities/default.json`：已移除宽泛 `fs:*` 与重复/未用权限，保留 `core:default`、**`core:window:allow-destroy`**、`updater:default`、`dialog:allow-open`、`dialog:default`、`opener:default`。
+  - ⚠️ **切勿删除 `core:window:allow-destroy`**：`src/components/WindowEvents.tsx` 使用了 Tauri 2 的 `Window.onCloseRequested()`；当处理器未调用 `event.preventDefault()` 时，Tauri 底层会调用 `plugin:window|destroy`，缺少该权限会导致**点击窗口右上角 X 无法关闭程序**（已由 `src/windowClosePermission.test.ts` 回归锁定）。
 - `.github/workflows/download-stats.yml`：使用 `http.extraheader` 传递 `GH_TOKEN`，并检查 `git diff --cached --quiet` 防止空提交。
 
 ---

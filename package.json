@@ -1,7 +1,7 @@
 {
   "name": "vngedi",
   "private": true,
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "VNGedi —— 面向视觉小说（VNG）的离线存档编辑器：修改金钱、好感度、剧情旗标、开关与变量。",
   "license": "Apache-2.0",
   "author": "VNGedi contributors",
